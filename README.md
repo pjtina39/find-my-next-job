@@ -21,8 +21,8 @@ One directory per step. `src/<step>/` holds the code and `data/<step>/` holds it
 
 | Step | Code (`src/`) | Data (`data/`) |
 |---|---|---|
-| search | — (the `job-search-boolean` skill writes the queries) | `search/searches.json` |
-| scrape | `scrape/ingest_job.py` | `scrape/jd/<job_id>.txt`, `scrape/job.json` |
+| search | `search/search_linkedin_jobs.py` (queries come from the `job-search-boolean` skill) | `search/searches.json`, `search/runs/` |
+| scrape | `scrape/scrape_linkedin_jobs.py`, `scrape/ingest_job.py` | `scrape/jd/<job_id>.txt`, `scrape/job.json`, `scrape/runs/` |
 | label | `label/save_label.py` | `label/<job_id>.json` |
 | match | `match/extract_requirements.py`, `match/match_evidence.py`, `match/jev_predict_shortlist.py`, `match/llm_judge.py` | `match/requirements/`, `match/predictions/<job_id>/` |
 | embedding | `embedding/embed_text.py` | `embedding/` (later: stored vectors) |
@@ -31,19 +31,21 @@ One directory per step. `src/<step>/` holds the code and `data/<step>/` holds it
 | generate | `generate/generate_cv_cl.py` | `generate/<job_id>/<gen_id>/`, `generate/<job_id>/_replaced/`, `generate/_tailoring/` |
 | review | `review/review_documents.py` | `review/<job_id>/` |
 
-Shared code (`data_store.py`, `knowledge_base.py`) is in `src/common/`; the command line is `src/cli.py`.
+Shared code (`data_store.py`, `knowledge_base.py`, `linkedin_browser.py`) is in `src/common/`; the command line is `src/cli.py`.
 Folders starting with `_` are not per-job records.
 
 ## How it works
 
 ```
-ingest JD -> label (human, before any model) -> match -> decide (human)
-          -> generate CV + cover letter -> review, edit, approve (human)
+search LinkedIn -> scrape JDs (or ingest one by hand) -> label (human, before any model)
+  -> match -> decide (human) -> generate CV + cover letter -> review, edit, approve (human)
 ```
 
 | Step | Module | What it does |
 |---|---|---|
-| ingest | `scrape/ingest_job.py` | Saves the JD text as-is with a stable job id |
+| search | `search/search_linkedin_jobs.py` | Runs your approved boolean searches on LinkedIn; saves new job URLs |
+| scrape | `scrape/scrape_linkedin_jobs.py` | Opens each new job page, one at a time, and saves the JD |
+| ingest | `scrape/ingest_job.py` | Saves the JD text as-is with a stable job id (scrape uses it too) |
 | label | `label/save_label.py` | Saves my apply/skip call **before** matching |
 | match | `match/`, `embedding/embed_text.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
 | compare | `evaluate/compare_with_label.py` | Compares the recommendation with my label |
@@ -125,6 +127,7 @@ export FMNJ_KB_DIR=../career-knowledge-base
 # FMNJ_DATA_DIR defaults to data/ (gitignored); set it to keep data elsewhere
 export FMNJ_CANDIDATE_NAME="Your Name"
 export OPENROUTER_API_KEY=...                  # only for --llm openrouter; type it in your terminal, never commit it
+uv run playwright install chromium               # browser for LinkedIn search/scrape
 uv run pytest -q
 ```
 
@@ -139,6 +142,11 @@ cd find-my-next-job
 ## Run
 
 ```bash
+# find jobs on LinkedIn (a Claude session writes data/search/searches.json with the job-search-boolean skill; you approve searches)
+uv run python -m src linkedin-login                      # once: sign in by hand; session saved in data/common/ (gitignored)
+uv run python -m src search                              # approved searches, jobs posted in the last 7 days (--days N, --only NAME)
+uv run python -m src scrape                              # fetch up to 25 new job pages from the latest search (--max N)
+# or add one job by hand
 uv run python -m src ingest --jd jd.txt --company "Company" --title "Role" --url URL   # saves data/scrape/jd/<company>_<role>=<uuid>.txt + an entry in data/scrape/job.json
 uv run python -m src label JOB_ID apply --by me --source "decided before running the model"
 uv run python -m src match JOB_ID                         # embedding score + Jev; --no-jev to skip Jev
@@ -167,4 +175,7 @@ data folder, not here. One job is one case, not an accuracy number.
 - **Years of experience** is an estimate from role dates, not a claim.
 - **The extractive generator** reuses evidence wording. It is safe but reads like a list. The LLM option writes better prose but has not been run yet (no key in the build environment).
 - **The claim check** catches numbers and missing evidence. It does not catch a reworded claim that says more than the evidence.
+- **Jobs only.** While search or scrape runs, a guard in `src/common/linkedin_browser.py` lets the browser open only `linkedin.com/jobs/...` pages and blocks LinkedIn's messaging, notifications, feed, network, invitation and profile calls. The code reads and scrolls; it never clicks Apply, Message, Connect or Follow. Each run record lists anything the guard blocked.
+- **LinkedIn search uses your own account.** LinkedIn has no public job-search API, and its terms ban automated access. Search and scrape drive a visible browser signed in as you, one page at a time with a random 7–10 s pause between pages (about 10 s per job). Keep runs small. They depend on LinkedIn's page layout, via [joeyism/linkedin_scraper](https://github.com/joeyism/linkedin_scraper) pinned to a commit; when LinkedIn changes its pages, update that pin.
+- **LinkedIn's AI-powered job search** (seen 29 Nov 2026) redirects `/jobs/search/` to `/jobs/search-results/`, drops the location parameter (it fell back to United Kingdom) and may read boolean operators loosely. The first real run still returned on-target London and UK jobs. Check results before trusting a search.
 - **No UI, no application filling.** Planned for Friday.

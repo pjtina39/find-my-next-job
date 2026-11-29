@@ -29,6 +29,20 @@ def load_registry() -> dict:
     return store.read_json(p) if p.exists() else {}
 
 
+LINKEDIN_FIELDS = ("search", "search_run_id", "posted_date", "applicant_count")
+
+
+def linkedin_job_id(url: str | None) -> str | None:
+    """'https://www.linkedin.com/jobs/view/4123456789/?trk=x' -> '4123456789'."""
+    m = re.search(r"/jobs/view/(\d+)", url or "")
+    return m.group(1) if m else None
+
+
+def ingested_linkedin_ids() -> set[str]:
+    """LinkedIn job ids already saved, so search and scrape never fetch a job twice."""
+    return {i for j in load_registry().values() if (i := linkedin_job_id(j.get("source_url")))}
+
+
 def ingest(job_id: str | None, jd_text: str, meta: dict) -> dict:
     """Save the raw JD and metadata. Refuses to overwrite an existing job.
     No job_id: one is made from company, title and a new uuid."""
@@ -49,6 +63,8 @@ def ingest(job_id: str | None, jd_text: str, meta: dict) -> dict:
         "ingested_at": store.now(),
         "jd_file": f"jd/{job_id}.txt",
     }
+    # scraped jobs also keep where they came from
+    job.update({k: meta[k] for k in LINKEDIN_FIELDS if meta.get(k)})
     registry = load_registry()
     registry[job_id] = job
     store.write_json(store.path("scrape", "job.json"), registry, overwrite=True)

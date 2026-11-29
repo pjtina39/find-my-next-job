@@ -8,6 +8,7 @@ dependencies = [
     "httpx2>=2.16.2",
     "langchain-core>=1.8.5",
     "langchain-typesafe==0.0.1a3",
+    "linkedin-scraper",
     "numpy>=2.5.5",
     "sentence-transformers>=6.3.0",
 ]
@@ -24,3 +25,6 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.uv.sources]
+linkedin-scraper = { git = "https://github.com/joeyism/linkedin_scraper", rev = "9ed182c360433fb4612d4bbdd417dd242806ead8" }

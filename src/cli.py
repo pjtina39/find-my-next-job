@@ -1,6 +1,6 @@
 """Command line for the V0.1 pipeline.
 
-Order: ingest -> label -> match -> decide -> generate -> review
+Order: search -> scrape (or ingest by hand) -> label -> match -> decide -> generate -> review
 Run `python -m src <command> -h` for options.
 """
 import argparse
@@ -17,7 +17,36 @@ from .label import save_label as label
 from .match import extract_requirements as requirements, jev_predict_shortlist as jev_predict
 from .match import llm_judge as judge, match_evidence as match
 from .review import review_documents as review
-from .scrape import ingest_job as ingest
+from .scrape import ingest_job as ingest, scrape_linkedin_jobs
+from .search import search_linkedin_jobs
+
+
+def cmd_linkedin_login(a):
+    import asyncio
+    from .common import linkedin_browser
+    print(f"Session saved to {asyncio.run(linkedin_browser.login())}")
+
+
+def cmd_search(a):
+    rec = search_linkedin_jobs.run(days=a.days, only=a.only)
+    for r in rec["results"]:
+        print(f"  {r['name']}: {r['found']} found, {len(r['new_urls'])} new")
+    print(f"{len(rec['new_urls'])} new job URLs -> data/search/runs/{rec['run_id']}.json")
+    if rec["new_urls"]:
+        print("Next: uv run python -m src scrape")
+
+
+def cmd_scrape(a):
+    rec = scrape_linkedin_jobs.run(run_id=a.run, max_jobs=a.max)
+    print(f"Saved {len(rec['saved'])} jobs, {len(rec['failed'])} failed, {rec['left_for_next_run']} left for next run")
+    for job_id in rec["saved"]:
+        print(f"  {job_id}")
+    for f in rec["failed"]:
+        print(f"  failed {f['url']}: {f['reason'][:80]}")
+    if rec["stopped_early"]:
+        print(f"Stopped early: {rec['stopped_early']}. Run linkedin-login again if LinkedIn asked you to sign in.")
+    if rec["saved"]:
+        print("Next: label each job (uv run python -m src label JOB_ID apply|skip ...) before matching")
 
 
 def cmd_ingest(a):
@@ -133,6 +162,19 @@ def cmd_show(a):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="fmnj", description="Find My Next Job V0.1")
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("linkedin-login", help="sign in to LinkedIn once in a browser; saves the session")
+    s.set_defaults(f=cmd_linkedin_login)
+
+    s = sub.add_parser("search", help="run approved LinkedIn searches; collect new job URLs")
+    s.add_argument("--days", type=int, default=7, help="only jobs posted in the last N days (default 7)")
+    s.add_argument("--only", nargs="+", metavar="NAME", help="run these searches even if not approved")
+    s.set_defaults(f=cmd_search)
+
+    s = sub.add_parser("scrape", help="fetch job pages from a search run and save each JD")
+    s.add_argument("--run", help="search run id (default: latest)")
+    s.add_argument("--max", type=int, default=25, help="at most this many job pages (default 25)")
+    s.set_defaults(f=cmd_scrape)
 
     s = sub.add_parser("ingest", help="save a JD")
     s.add_argument("job_id", nargs="?", help="default: <company>_<role>=<uuid>")

@@ -70,9 +70,9 @@ def test_match_needs_label_first(env):
 
 
 def test_model_code_never_reads_labels():
-    """Scraping, extraction, matching, embedding and generation must not touch labels."""
+    """Search, scraping, extraction, matching, embedding and generation must not touch labels."""
     root = Path(__file__).parent.parent / "src"
-    for step in ["scrape", "match", "embedding", "generate"]:
+    for step in ["search", "scrape", "match", "embedding", "generate"]:
         for f in (root / step).glob("*.py"):
             src = f.read_text()
             assert "label import" not in src and "evaluate import" not in src and '"label"' not in src, f
