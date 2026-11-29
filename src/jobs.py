@@ -4,7 +4,7 @@ A job is saved in data/ (store.JOBS_DIR) as:
   jd/<job_id>.txt   the original text, unchanged
   job.json          metadata for every job, keyed by job id
 The job id is <company>_<role>=<uuid>, e.g.
-  jp-morgan_applied-ai-ml-senior-associate=3f2a9c1e-...
+  acme_data-scientist=3f2a9c1e-...
 
 Extraction is rule-based: split the JD into sections and turn each line
 under a known section into a requirement. match.py embeds whole requirements.

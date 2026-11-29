@@ -92,7 +92,9 @@ def cmd_generate(a):
                              a.from_file, replace=not a.keep_previous)
     print(f"Generation {meta['generation_id']}")
     if meta.get("replaced"):
-        print(f"  replaced {len(meta['replaced'])} earlier unreviewed draft(s)")
+        print(f"  moved {len(meta['replaced'])} earlier unreviewed draft(s) to _replaced/")
+    if meta.get("replace_skipped"):
+        print(f"  {meta['replace_skipped']}")
     for kind, doc in meta["documents"].items():
         print(f"  {kind}: {len(doc['evidence_ids'])} evidence ids, {len(doc['claim_flags'])} flags")
         for f in doc["claim_flags"]:
@@ -151,7 +153,7 @@ def main(argv=None):
     s.add_argument("--from-file", help="JSON with cv and cover_letter lines written elsewhere")
     s.add_argument("--allow-sensitive", action="store_true")
     s.add_argument("--keep-previous", action="store_true",
-                   help="keep earlier drafts (default: replace unreviewed ones; reviewed drafts are always kept)")
+                   help="leave earlier drafts in place (default: move unreviewed ones to _replaced/; reviewed drafts never move)")
     s.set_defaults(f=cmd_generate)
 
     s = sub.add_parser("review", help="rate, edit and approve a document")

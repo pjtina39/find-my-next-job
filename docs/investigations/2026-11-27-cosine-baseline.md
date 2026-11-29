@@ -1,9 +1,9 @@
 # Investigation: can cosine similarity tell "meets the requirement" from "merely related"?
 
-**Opened:** 2026-11-27 · **Status:** open · **Slice:** 1 (JP Morgan Applied AI/ML, Senior Associate)
+**Opened:** 2026-11-27 · **Status:** open · **Slice:** 1 (one applied AI/ML job; employer kept private)
 
 Per-requirement evidence ids and scores are in the private copy
-(`private-data/investigations/2026-11-27-jpm-baseline.md`, gitignored). This
+(`private-data/investigations/2026-11-27-slice1-baseline.md`, gitignored). This
 public note contains no KB content and no JD text.
 
 ## Question
@@ -56,7 +56,7 @@ To reproduce: `git checkout 20f6399`, KB at `cfc8f65`, then `python -m src match
 
 | # | Question | Hypothesis | Experiment | Metric |
 |---|---|---|---|---|
-| Q1 | Is retrieval working? | It partly works: topically right, poorly ranked | Hand-label a gold set for the JP Morgan job: for each requirement, which evidence meets it, which is only related, which is irrelevant | recall@1, recall@3, MRR, hub rate |
+| Q1 | Is retrieval working? | It partly works: topically right, poorly ranked | Hand-label a gold set for the slice-1 job: for each requirement, which evidence meets it, which is only related, which is irrelevant | recall@1, recall@3, MRR, hub rate |
 | Q2 | Is the evidence representation the problem? | Long, specific claims hide short skill signals | Text variants: claim only / claim + skills (baseline) / skills only / claim + role title / skills as separate documents | Q1 metrics + score spread |
 | Q3 | Can the embedding model tell "meets" from "related"? | No: a bi-encoder's cosine measures topic, not entailment | Contrast triples (requirement, evidence that meets it, related evidence). Compare MiniLM vs mpnet vs bge/e5 (with query prefix) vs a cross-encoder reranker vs LLM entailment | AUC of meets-vs-related, mean score gap |
 | Q4 | Is the gap with Jev driven by input context? | Yes: comparing one line to one claim loses the JD and role context that Jev sees | Add context: requirement + section + job title; evidence + role + company. Also try scoring against the whole JD | Q1/Q3 metrics; fit gap vs Jev |

@@ -230,7 +230,7 @@ def generate(job: dict, jd: str, kb: dict, prediction: dict, provider: str | Non
     """provider: None = extractive, 'anthropic' / 'openrouter' = API call,
     'file' = lines written elsewhere (e.g. by a Claude session) in the same
     JSON format as the LLM output. All go through the same claim check.
-    replace: the new draft replaces earlier unreviewed drafts for this job."""
+    replace: earlier unreviewed drafts for this job move to generations/<job>/_replaced/."""
     use_llm = provider is not None
     name = os.environ.get("FMNJ_CANDIDATE_NAME", "Candidate")
     evidence, excluded = select_evidence(kb, prediction, allow_sensitive)
@@ -265,23 +265,45 @@ def generate(job: dict, jd: str, kb: dict, prediction: dict, provider: str | Non
             "evidence_ids": sorted({x for ln in doc for x in ln["evidence_ids"]}),
             "claim_flags": check_claims(doc, kb),
         }
-    store.write_json(folder / "meta.json", meta)
     if replace:
-        meta["replaced"] = replace_unreviewed(job["job_id"], keep=gen_id)
+        reviewed = reviewed_generations(job["job_id"])
+        if reviewed is None:
+            meta["replaced"] = []
+            meta["replace_skipped"] = "a feedback file could not be read, so no draft was moved"
+        else:
+            meta["replaced"] = unreviewed_drafts(job["job_id"], keep=gen_id, reviewed=reviewed)
+    store.write_json(folder / "meta.json", meta)  # the replaced list is saved before anything moves
+    if meta.get("replaced"):
+        archive_drafts(job["job_id"], meta["replaced"])
     return meta
 
 
-def replace_unreviewed(job_id: str, keep: str) -> list[str]:
-    """Delete this job's earlier drafts that nobody has reviewed yet.
-    Reviewed drafts stay: their ratings, edits and preference pairs are the
-    feedback data, and feedback records point at them."""
-    import shutil
+REPLACED_DIR = "_replaced"  # generations/<job>/_replaced/<gen_id>: old drafts, kept but out of the way
+
+
+def reviewed_generations(job_id: str) -> set[str] | None:
+    """Generation ids that have feedback. None if any feedback file can't be read:
+    then we can't tell which drafts are safe to move."""
+    ids = set()
+    for p in store.path("feedback", job_id, "x").parent.glob("*.json"):
+        try:
+            ids.add(store.read_json(p)["generation_id"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+    return ids
+
+
+def unreviewed_drafts(job_id: str, keep: str, reviewed: set[str]) -> list[str]:
+    """This job's earlier drafts that nobody has reviewed. Reviewed drafts stay
+    in place: their ratings, edits and preference pairs are the feedback data."""
     gens = store.path("generations", job_id, "x").parent
-    fb_dir = store.path("feedback", job_id, "x").parent
-    reviewed = {store.read_json(p)["generation_id"] for p in fb_dir.glob("*.json")}
-    removed = []
-    for d in sorted(gens.iterdir()):
-        if d.is_dir() and d.name != keep and d.name not in reviewed:
-            shutil.rmtree(d)
-            removed.append(d.name)
-    return removed
+    return [d.name for d in sorted(gens.iterdir())
+            if d.is_dir() and d.name != REPLACED_DIR and d.name != keep and d.name not in reviewed]
+
+
+def archive_drafts(job_id: str, names: list[str]) -> None:
+    """Move replaced drafts to generations/<job>/_replaced/ (inside the private data folder)."""
+    gens = store.path("generations", job_id, "x").parent
+    (gens / REPLACED_DIR).mkdir(exist_ok=True)
+    for name in names:
+        (gens / name).rename(gens / REPLACED_DIR / name)
