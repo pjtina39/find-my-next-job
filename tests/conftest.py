@@ -6,7 +6,7 @@ import zlib
 import numpy as np
 import pytest
 
-from src import embed
+from src.embedding import embed_text as embed
 
 
 def fake_encode(texts):

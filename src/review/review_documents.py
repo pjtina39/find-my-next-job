@@ -1,4 +1,4 @@
-"""Human decisions, document ratings, edits and approval.
+"""Document ratings, edits and approval. Saved in data/review/<job_id>/.
 
 Rubrics are in docs/rubrics.md. Ratings are 1-5.
 A document cannot be approved while it has known factual errors,
@@ -7,35 +7,12 @@ whatever its overall score.
 import hashlib
 from pathlib import Path
 
-from . import store
+from ..common import data_store as store
 
 RUBRICS = {
     "cv": ["factual_accuracy", "relevance", "evidence_selection", "impact", "writing_style", "overall"],
     "cover_letter": ["factual_accuracy", "relevance", "personalisation", "writing_style", "overall"],
 }
-
-
-def save_decision(job_id: str, prediction_id: str, decision: str, reason: str,
-                  fit_rating: int | None, preference_rating: int | None) -> dict:
-    """Final human apply/skip after seeing the prediction. Separate from the pre-inference label."""
-    assert decision in ("apply", "skip")
-    rec = {
-        "decision_id": store.new_id("dec"),
-        "job_id": job_id,
-        "prediction_id": prediction_id,
-        "decision": decision,
-        "reason": reason,
-        "qualification_fit_rating": fit_rating,     # 1-5, human view of fit
-        "personal_preference_rating": preference_rating,  # 1-5, how much she wants it
-        "decided_at": store.now(),
-    }
-    store.write_json(store.path("decisions", job_id, f"{rec['decision_id']}.json"), rec)
-    return rec
-
-
-def latest_decision(job_id: str) -> dict | None:
-    p = store.latest(store.path("decisions", job_id, "x").parent)
-    return store.read_json(p) if p else None
 
 
 def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: str,
@@ -47,9 +24,9 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
     if any(not 1 <= v <= 5 for v in ratings.values()):
         raise ValueError("Ratings must be 1-5.")
 
-    gen_dir = store.DATA_DIR / "generations" / job_id / gen_id
+    gen_dir = store.DATA_DIR / "generate" / job_id / gen_id
     if not gen_dir.exists():  # a replaced draft can still be reviewed
-        gen_dir = store.DATA_DIR / "generations" / job_id / "_replaced" / gen_id
+        gen_dir = store.DATA_DIR / "generate" / job_id / "_replaced" / gen_id
     meta = store.read_json(gen_dir / "meta.json")
     original = (gen_dir / f"{doc}.md").read_text()
 
@@ -83,7 +60,7 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
         "prompt_version": meta["prompt_version"],
         "created_at": store.now(),
     }
-    store.write_json(store.path("feedback", job_id, f"{fb_id}.json"), rec)
+    store.write_json(store.path("review", job_id, f"{fb_id}.json"), rec)
     return rec
 
 

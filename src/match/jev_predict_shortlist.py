@@ -13,8 +13,8 @@ from pathlib import Path
 from langchain_typesafe import Noul
 from langchain_typesafe.types import NoulCriteria
 
-from .jev_openrouter import OpenRouterJevClassifier
-from .judge import cv_from_kb
+from .jev_openrouter_client import OpenRouterJevClassifier
+from .llm_judge import cv_from_kb
 
 VERSION = "jev-v0.1"
 QUESTION_FILE = Path(__file__).parent / "prompts" / "jev_shortlist.json"

@@ -9,31 +9,39 @@ import os
 import sys
 from pathlib import Path
 
-from . import evaluate, generate, jev_predict, jobs, judge, kb as kbmod, match, review, store
+from .common import data_store as store, knowledge_base as kbmod
+from .decide import save_decision as decide
+from .evaluate import compare_with_label as evaluate
+from .generate import generate_cv_cl as generate
+from .label import save_label as label
+from .match import extract_requirements as requirements, jev_predict_shortlist as jev_predict
+from .match import llm_judge as judge, match_evidence as match
+from .review import review_documents as review
+from .scrape import ingest_job as ingest
 
 
 def cmd_ingest(a):
     meta = {"company": a.company, "title": a.title, "source_url": a.url,
             "requisition_id": a.req_id, "location": a.location}
-    job = jobs.ingest(a.job_id, Path(a.jd).read_text(), meta)
-    print(f"Saved job {job['job_id']} to {jobs.jd_path(job['job_id'])}")
+    job = ingest.ingest(a.job_id, Path(a.jd).read_text(), meta)
+    print(f"Saved job {job['job_id']} to {ingest.jd_path(job['job_id'])}")
 
 
 def cmd_label(a):
-    evaluate.save_label(a.job_id, a.value, a.by, a.source)
+    label.save_label(a.job_id, a.value, a.by, a.source)
     print(f"Label saved for {a.job_id}: {a.value}")
 
 
 def cmd_match(a):
-    if not evaluate.label_exists(a.job_id):
+    if not label.label_exists(a.job_id):
         sys.exit("Save the human label first (fmnj label). Labels must exist before inference.")
     if a.jev and not os.environ.get("OPENROUTER_API_KEY"):
         sys.exit("Jev needs OPENROUTER_API_KEY. Set it, or pass --no-jev to skip the Jev score.")
     kb = kbmod.load()
-    job, jd = jobs.load_job(a.job_id)
-    reqs = jobs.extract(jd, kb)
-    problems = jobs.validate(reqs)
-    store.write_json(store.path("requirements", f"{a.job_id}.json"),
+    job, jd = ingest.load_job(a.job_id)
+    reqs = requirements.extract(jd, kb)
+    problems = requirements.validate(reqs)
+    store.write_json(store.path("match", "requirements", f"{a.job_id}.json"),
                      {"job_id": a.job_id, "extracted_at": store.now(), "method": "rules-v0.1",
                       "requirements": reqs, "problems": problems}, overwrite=True)
 
@@ -41,17 +49,17 @@ def cmd_match(a):
     pred["prediction_id"] = store.new_id("pred")
     pred["created_at"] = store.now()
     pred["code_version"] = store.git_rev(store.REPO_DIR)
-    pred["inputs"] = ["data/jd/<job_id>.txt", "career-knowledge-base"]  # labels are never inputs
+    pred["inputs"] = ["data/scrape/jd/<job_id>.txt", "career-knowledge-base"]  # labels are never inputs
     if a.jev:
         pred["jev"] = jev_predict.predict(jd, *jev_predict.profile_from_kb(kb))
     if a.judge_model:
         cv = Path(a.cv).read_text() if a.cv else judge.cv_from_kb(kb)
         pred["llm_judge"] = judge.judge(jd, cv, a.judge_model)
         pred["llm_judge"]["cv_source"] = a.cv or "built from KB (non-sensitive evidence)"
-    store.write_json(store.path("predictions", a.job_id, f"{pred['prediction_id']}.json"), pred)
+    store.write_json(store.path("match", "predictions", a.job_id, f"{pred['prediction_id']}.json"), pred)
 
     cmp = evaluate.compare(pred)
-    store.write_json(store.path("evaluations", a.job_id, f"{pred['prediction_id']}.json"), cmp)
+    store.write_json(store.path("evaluate", a.job_id, f"{pred['prediction_id']}.json"), cmp)
 
     print(kbmod.summary(kb))
     print(f"{len(reqs)} requirements, {len(problems)} extraction warnings")
@@ -69,7 +77,7 @@ def cmd_match(a):
 
 
 def latest_prediction(job_id):
-    p = store.latest(store.path("predictions", job_id, "x").parent)
+    p = store.latest(store.path("match", "predictions", job_id, "x").parent)
     if not p:
         sys.exit("No prediction yet. Run fmnj match first.")
     return store.read_json(p)
@@ -77,22 +85,22 @@ def latest_prediction(job_id):
 
 def cmd_decide(a):
     pred = latest_prediction(a.job_id)
-    rec = review.save_decision(a.job_id, pred["prediction_id"], a.value, a.reason, a.fit, a.pref)
+    rec = decide.save_decision(a.job_id, pred["prediction_id"], a.value, a.reason, a.fit, a.pref)
     print(f"Decision saved: {rec['decision']} ({rec['decision_id']})")
 
 
 def cmd_generate(a):
-    d = review.latest_decision(a.job_id)
+    d = decide.latest_decision(a.job_id)
     if not d or d["decision"] != "apply":
         sys.exit("Documents are only generated after a human 'apply' decision (fmnj decide).")
     kb = kbmod.load()
-    job, jd = jobs.load_job(a.job_id)
+    job, jd = ingest.load_job(a.job_id)
     meta = generate.generate(job, jd, kb, latest_prediction(a.job_id),
                              "file" if a.from_file else a.llm, a.model, a.allow_sensitive,
                              a.from_file, replace=not a.keep_previous)
     print(f"Generation {meta['generation_id']}")
     if meta.get("replaced"):
-        print(f"  moved {len(meta['replaced'])} earlier unreviewed draft(s) to _replaced/")
+        print(f"  moved {len(meta['replaced'])} earlier unreviewed draft(s) to data/generate/<job>/_replaced/")
     if meta.get("replace_skipped"):
         print(f"  {meta['replace_skipped']}")
     for kind, doc in meta["documents"].items():
@@ -109,11 +117,17 @@ def cmd_review(a):
 
 
 def cmd_show(a):
-    for kind in ["labels", "predictions", "evaluations", "decisions", "generations", "feedback"]:
-        folder = store.DATA_DIR / kind
-        items = sorted(p.name for p in folder.glob(f"{a.job_id}*")) if kind == "labels" else \
-            sorted(p.name for p in (folder / a.job_id).glob("*")) if (folder / a.job_id).exists() else []
-        print(f"{kind}: {items or '-'}")
+    """List the saved records for a job, step by step (data/<step>/...)."""
+    places = [("label", store.DATA_DIR / "label", f"{a.job_id}.json"),
+              ("match/requirements", store.DATA_DIR / "match" / "requirements", f"{a.job_id}.json"),
+              ("match/predictions", store.DATA_DIR / "match" / "predictions" / a.job_id, "*"),
+              ("evaluate", store.DATA_DIR / "evaluate" / a.job_id, "*"),
+              ("decide", store.DATA_DIR / "decide" / a.job_id, "*"),
+              ("generate", store.DATA_DIR / "generate" / a.job_id, "*"),
+              ("review", store.DATA_DIR / "review" / a.job_id, "*")]
+    for name, folder, pattern in places:
+        items = sorted(p.name for p in folder.glob(pattern)) if folder.exists() else []
+        print(f"{name}: {items or '-'}")
 
 
 def main(argv=None):

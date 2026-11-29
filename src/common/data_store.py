@@ -1,7 +1,8 @@
 """Where things live, and how records are saved.
 
-Private data (JDs, labels, predictions, CVs, feedback) goes in DATA_DIR,
-which is outside git. Code never writes private data inside the repo.
+All private data goes in DATA_DIR (default data/, gitignored), one folder per
+step, mirroring src/: data/scrape, data/label, data/match, data/evaluate,
+data/decide, data/generate, data/review. Nothing in data/ is ever committed.
 """
 import json
 import os
@@ -9,10 +10,9 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("FMNJ_DATA_DIR", REPO_DIR / "private-data"))
+REPO_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("FMNJ_DATA_DIR", REPO_DIR / "data"))
 KB_DIR = Path(os.environ.get("FMNJ_KB_DIR", REPO_DIR.parent / "career-knowledge-base"))
-JOBS_DIR = Path(os.environ.get("FMNJ_JOBS_DIR", REPO_DIR / "data"))  # gitignored: jd/<job_id>.txt + job.json
 
 
 def now() -> str:

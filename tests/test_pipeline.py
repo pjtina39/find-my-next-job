@@ -13,8 +13,7 @@ JOB = "test-job"
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FMNJ_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FMNJ_KB_DIR", str(FIX / "kb"))
-    monkeypatch.setenv("FMNJ_JOBS_DIR", str(tmp_path / "jobs"))
-    from src import store
+    from src.common import data_store as store
     importlib.reload(store)
     from src import cli
     return cli, tmp_path
@@ -29,8 +28,9 @@ def ingest(cli):
 
 
 def test_extract_sections_and_skills(env):
-    from src import jobs, kb
-    reqs = jobs.extract((FIX / "jd.txt").read_text(), kb.load(FIX / "kb"))
+    from src.common import knowledge_base as kb
+    from src.match import extract_requirements as requirements
+    reqs = requirements.extract((FIX / "jd.txt").read_text(), kb.load(FIX / "kb"))
     types = {r["type"] for r in reqs}
     assert {"responsibility", "required", "preferred"} <= types
     assert not any("fictional" in r["text"] for r in reqs), "About Us must be ignored"
@@ -40,13 +40,13 @@ def test_extract_sections_and_skills(env):
 
 
 def test_unbulleted_short_lines_are_requirements_not_headings():
-    from src import jobs
+    from src.match import extract_requirements as requirements
     jd = ("Required Qualifications, Capabilities, And Skills\n"
           "Strong analytical, problem-solving, and communication skills\n"
           "Preferred Qualifications:\n"
           "Advanced degree in a quantitative discipline\n"
           "Familiarity with cloud-based data and analytics platforms\n")
-    reqs = jobs.extract(jd)
+    reqs = requirements.extract(jd)
     assert [(r["type"], r["text"].split()[0]) for r in reqs] == [
         ("required", "Strong"), ("preferred", "Advanced"), ("preferred", "Familiarity")]
 
@@ -54,11 +54,11 @@ def test_unbulleted_short_lines_are_requirements_not_headings():
 def test_ingest_without_id_makes_company_role_uuid(env):
     cli, tmp = env
     run(cli, "ingest", "--jd", str(FIX / "jd.txt"), "--company", "Acme Corp", "--title", "Data & ML Scientist")
-    (jd,) = (tmp / "jobs" / "jd").iterdir()
+    (jd,) = (tmp / "data" / "scrape" / "jd").iterdir()
     name, uid = jd.stem.split("=")
     company, role = name.split("_")
     assert (company, role) == ("acme-corp", "data-ml-scientist") and len(uid) == 36
-    registry = json.loads((tmp / "jobs" / "job.json").read_text())
+    registry = json.loads((tmp / "data" / "scrape" / "job.json").read_text())
     assert registry[jd.stem]["jd_file"] == f"jd/{jd.stem}.txt"
 
 
@@ -70,10 +70,12 @@ def test_match_needs_label_first(env):
 
 
 def test_model_code_never_reads_labels():
-    """Extraction, matching and generation must not touch labels."""
-    for name in ["jobs.py", "match.py", "generate.py", "judge.py", "jev_predict.py"]:
-        src = (Path(__file__).parent.parent / "src" / name).read_text()
-        assert "import evaluate" not in src and "evaluate import" not in src and '"labels"' not in src, name
+    """Scraping, extraction, matching, embedding and generation must not touch labels."""
+    root = Path(__file__).parent.parent / "src"
+    for step in ["scrape", "match", "embedding", "generate"]:
+        for f in (root / step).glob("*.py"):
+            src = f.read_text()
+            assert "label import" not in src and "evaluate import" not in src and '"label"' not in src, f
 
 
 def test_full_pipeline(env):
@@ -82,19 +84,19 @@ def test_full_pipeline(env):
     run(cli, "label", JOB, "apply", "--by", "tester", "--source", "test")
     run(cli, "match", JOB, "--no-jev")
     data = tmp / "data"
-    pred = json.loads(next((data / "predictions" / JOB).glob("*.json")).read_text())
+    pred = json.loads(next((data / "match" / "predictions" / JOB).glob("*.json")).read_text())
     assert pred["recommendation"] in ("apply", "consider", "skip")
     assert "label" not in json.dumps(pred["requirements"]).lower()
     kube = next(r for r in pred["requirements"] if "Kubernetes" in r["text"])
     assert kube["status"] == "unsupported"
-    cmp = json.loads(next((data / "evaluations" / JOB).glob("*.json")).read_text())
+    cmp = json.loads(next((data / "evaluate" / JOB).glob("*.json")).read_text())
     assert cmp["label"] == "apply"
 
     with pytest.raises(SystemExit):  # no decision yet
         run(cli, "generate", JOB)
     run(cli, "decide", JOB, "apply", "--fit", "4", "--pref", "5")
     run(cli, "generate", JOB)
-    gen_dir = next((data / "generations" / JOB).iterdir())
+    gen_dir = next((data / "generate" / JOB).iterdir())
     meta = json.loads((gen_dir / "meta.json").read_text())
     cv = (gen_dir / "cv.md").read_text()
     assert "named client" not in cv, "sensitive evidence must be excluded by default"
@@ -110,12 +112,12 @@ def test_full_pipeline(env):
     edited.write_text(cv.replace("Candidate", "Test Person"))
     run(cli, "review", JOB, gid, "--doc", "cv", "--ratings", ratings, "--error", "wrong date",
         "--edited", str(edited), "--approve")
-    fb = json.loads(next((data / "feedback" / JOB).glob("*.json")).read_text())
+    fb = json.loads(next((data / "review" / JOB).glob("*.json")).read_text())
     assert fb["approved"] and fb["preference_pair"]["chosen"].endswith(".edited.md")
     assert fb["kb_version"] and fb["evidence_ids"]
 
     # regenerating moves unreviewed drafts to _replaced/ but never a reviewed one
-    gens_dir = data / "generations" / JOB
+    gens_dir = data / "generate" / JOB
     run(cli, "generate", JOB)
     first = sorted(p.name for p in gens_dir.iterdir() if p.name != gid)[-1]
     run(cli, "generate", JOB)
@@ -133,20 +135,22 @@ def test_full_pipeline(env):
 
 
 def test_replace_leaves_other_jobs_and_stops_on_bad_feedback(env):
-    from src import generate, store
+    from src.common import data_store as store
+    from src.generate import generate_cv_cl as generate
     for job, gen in [("job-a", "gen-1"), ("job-a", "gen-2"), ("job-b", "gen-1")]:
-        store.path("generations", job, gen, "meta.json").write_text("{}")
+        store.path("generate", job, gen, "meta.json").write_text("{}")
     assert generate.unreviewed_drafts("job-a", keep="gen-2", reviewed=set()) == ["gen-1"]
     assert generate.reviewed_generations("job-a") == set()
     generate.archive_drafts("job-a", ["gen-1"])
-    assert (store.DATA_DIR / "generations" / "job-a" / "_replaced" / "gen-1").is_dir()
-    assert (store.DATA_DIR / "generations" / "job-b" / "gen-1").is_dir(), "other jobs are untouched"
-    store.path("feedback", "job-a", "fb-broken.json").write_text("{not json")
+    assert (store.DATA_DIR / "generate" / "job-a" / "_replaced" / "gen-1").is_dir()
+    assert (store.DATA_DIR / "generate" / "job-b" / "gen-1").is_dir(), "other jobs are untouched"
+    store.path("review", "job-a", "fb-broken.json").write_text("{not json")
     assert generate.reviewed_generations("job-a") is None, "unreadable feedback means move nothing"
 
 
 def test_claim_check_flags_inflated_number(env):
-    from src import generate, kb
+    from src.common import knowledge_base as kb
+    from src.generate import generate_cv_cl as generate
     k = kb.load(FIX / "kb")
     doc = [{"text": "Raised benchmark agreement to 99%.", "evidence_ids": ["test-llm-eval"], "kind": "claim"},
            {"text": "Led a team of 12.", "evidence_ids": [], "kind": "claim"}]
@@ -155,7 +159,7 @@ def test_claim_check_flags_inflated_number(env):
 
 
 def test_missing_required_caps_apply_at_consider():
-    from src import match
+    from src.match import match_evidence as match
     ok = {"id": "r01", "type": "required", "status": "matched"}
     gap = {"id": "r02", "type": "required", "status": "unsupported"}
     nice = {"id": "r03", "type": "preferred", "status": "unsupported"}
@@ -165,8 +169,9 @@ def test_missing_required_caps_apply_at_consider():
 
 
 def test_label_after_prediction_is_rejected(env):
-    from src import evaluate
-    evaluate.save_label(JOB, "apply", "tester", "test")
+    from src.evaluate import compare_with_label as evaluate
+    from src.label import save_label as label
+    label.save_label(JOB, "apply", "tester", "test")
     pred = {"job_id": JOB, "prediction_id": "p1", "recommendation": "apply",
             "created_at": "2000-01-01T00:00:00Z"}
     with pytest.raises(ValueError):
@@ -174,7 +179,7 @@ def test_label_after_prediction_is_rejected(env):
 
 
 def test_judge_reads_p_yes_from_logprobs():
-    from src import judge
+    from src.match import llm_judge as judge
     import math
     fake = {"choices": [{"message": {"content": "Yes"}, "logprobs": {"content": [{"top_logprobs": [
         {"token": "Yes", "logprob": math.log(0.6)}, {"token": " yes", "logprob": math.log(0.1)},
@@ -203,7 +208,7 @@ class FakeJev:
 
 
 def test_jev_reads_probability():
-    from src import jev_predict
+    from src.match import jev_predict_shortlist as jev_predict
     fake = FakeJev()
     r = jev_predict.predict("JD text", "Experience text", "Python, SQL", classifier=fake)
     assert r["probability"] == 0.73 and r["input_tokens"] == 900
@@ -214,7 +219,7 @@ def test_jev_reads_probability():
 
 
 def test_match_with_jev_compares_with_label(env, monkeypatch):
-    from src import jev_predict
+    from src.match import jev_predict_shortlist as jev_predict
     monkeypatch.setattr(jev_predict, "OpenRouterJevClassifier", FakeJev)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     cli, tmp = env
@@ -222,7 +227,7 @@ def test_match_with_jev_compares_with_label(env, monkeypatch):
     run(cli, "label", JOB, "apply", "--by", "tester", "--source", "test")
     run(cli, "match", JOB)  # Jev runs by default
     data = tmp / "data"
-    pred = json.loads(next((data / "predictions" / JOB).glob("*.json")).read_text())
+    pred = json.loads(next((data / "match" / "predictions" / JOB).glob("*.json")).read_text())
     assert pred["jev"]["probability"] == 0.73
-    cmp = json.loads(next((data / "evaluations" / JOB).glob("*.json")).read_text())
+    cmp = json.loads(next((data / "evaluate" / JOB).glob("*.json")).read_text())
     assert cmp["jev_probability"] == 0.73 and cmp["jev_agree"] is True

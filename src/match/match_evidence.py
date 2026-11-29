@@ -1,18 +1,18 @@
 """Evidence retrieval and qualification-fit scoring.
 
-Embedding only (SBERT, see embed.py). No skill mapping, no keywords.
+Embedding only (SBERT, see embedding/embed_text.py). No skill mapping, no keywords.
 
 For each requirement and each evidence record:
     score = cosine(requirement sentence, evidence sentence)
 We keep the top evidence (with ids and source refs) and label the
 requirement matched / partial / unsupported / needs_human.
 
-This module never reads labels. See evaluate.py for that.
+This module never reads labels. See evaluate/compare_with_label.py for that.
 """
 from collections import Counter
 from datetime import date
 
-from . import embed
+from ..embedding import embed_text as embed
 
 METHOD_VERSION = "match-v0.5-embedding-only"
 MATCHED, PARTIAL = 0.6, 0.3            # requirement thresholds (untuned for SBERT)

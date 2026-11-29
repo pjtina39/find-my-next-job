@@ -5,7 +5,7 @@ We never write to the KB. Its git commit is the KB version.
 import json
 from pathlib import Path
 
-from . import store
+from . import data_store as store
 
 
 def load(kb_dir: Path | None = None) -> dict:

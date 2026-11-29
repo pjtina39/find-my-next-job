@@ -13,8 +13,26 @@ This repo is public, so it holds **code and synthetic test data only**.
 Real data lives outside the repo:
 
 - Career evidence: the private `career-knowledge-base` repo, read-only (`FMNJ_KB_DIR`).
-- JDs, labels, predictions, CVs and feedback: a private data folder (`FMNJ_DATA_DIR`).
-  The default `private-data/` is gitignored.
+- JDs, labels, predictions, CVs and feedback: `data/` (`FMNJ_DATA_DIR`), which is gitignored.
+
+## Folder layout
+
+One directory per step. `src/<step>/` holds the code and `data/<step>/` holds its inputs and outputs.
+
+| Step | Code (`src/`) | Data (`data/`) |
+|---|---|---|
+| search | — (the `job-search-boolean` skill writes the queries) | `search/searches.json` |
+| scrape | `scrape/ingest_job.py` | `scrape/jd/<job_id>.txt`, `scrape/job.json` |
+| label | `label/save_label.py` | `label/<job_id>.json` |
+| match | `match/extract_requirements.py`, `match/match_evidence.py`, `match/jev_predict_shortlist.py`, `match/llm_judge.py` | `match/requirements/`, `match/predictions/<job_id>/` |
+| embedding | `embedding/embed_text.py` | `embedding/` (later: stored vectors) |
+| evaluate | `evaluate/compare_with_label.py` | `evaluate/<job_id>/`, `evaluate/_investigations/` |
+| decide | `decide/save_decision.py` | `decide/<job_id>/` |
+| generate | `generate/generate_cv_cl.py` | `generate/<job_id>/<gen_id>/`, `generate/<job_id>/_replaced/`, `generate/_tailoring/` |
+| review | `review/review_documents.py` | `review/<job_id>/` |
+
+Shared code (`data_store.py`, `knowledge_base.py`) is in `src/common/`; the command line is `src/cli.py`.
+Folders starting with `_` are not per-job records.
 
 ## How it works
 
@@ -25,13 +43,13 @@ ingest JD -> label (human, before any model) -> match -> decide (human)
 
 | Step | Module | What it does |
 |---|---|---|
-| ingest | `jobs.py` | Saves the JD text as-is with a stable job id |
-| label | `evaluate.py` | Saves my apply/skip call **before** matching |
-| match | `jobs.py`, `match.py`, `embed.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
-| compare | `evaluate.py` | Compares the recommendation with my label |
-| decide | `review.py` | My final apply/skip, plus fit and preference ratings |
-| generate | `generate.py` | Writes the CV and cover letter from evidence, then checks every claim |
-| review | `review.py` | Ratings, comments, edits and approval for each document |
+| ingest | `scrape/ingest_job.py` | Saves the JD text as-is with a stable job id |
+| label | `label/save_label.py` | Saves my apply/skip call **before** matching |
+| match | `match/`, `embedding/embed_text.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
+| compare | `evaluate/compare_with_label.py` | Compares the recommendation with my label |
+| decide | `decide/save_decision.py` | My final apply/skip, plus fit and preference ratings |
+| generate | `generate/generate_cv_cl.py` | Writes the CV and cover letter from evidence, then checks every claim |
+| review | `review/review_documents.py` | Ratings, comments, edits and approval for each document |
 
 Rules the code enforces:
 
@@ -85,15 +103,15 @@ experience and skill set align with the requirements of the job description? Jev
 experience (roles + non-sensitive evidence from the KB) and skills (KB skill names).
 It returns the probability of yes. Needs `OPENROUTER_API_KEY`; `--no-jev` skips it.
 
-The question and its yes/no criteria are in `src/prompts/jev_shortlist.json`.
+The question and its yes/no criteria are in `src/match/prompts/jev_shortlist.json`.
 Edit that file to change the question. The result is stored as `jev` in the
 prediction (probability, cost, latency, tokens) and compared with the label
 (`jev_probability`, `jev_agree`). Like the LLM judge, it does not change the fit
 score or the recommendation, and the label is never sent.
 
-Code: `src/jev_predict.py` (the question and the call) and `src/jev_openrouter.py`
+Code: `src/match/jev_predict_shortlist.py` (the question and the call) and `src/match/jev_openrouter_client.py`
 (points the LangChain TypeSafe classifier at OpenRouter). `langchain-typesafe` is
-pinned to `0.0.1a3` because `jev_openrouter.py` overrides internals that changed in 0.1.0.
+pinned to `0.0.1a3` because `jev_openrouter_client.py` overrides internals that changed in 0.1.0.
 
 We do not embed the whole JD as one vector. The model cuts input at about 256
 word pieces, and one vector would blur twenty requirements together.
@@ -104,7 +122,7 @@ word pieces, and one vector would blur twenty requirements together.
 uv sync                                        # creates .venv; add --extra anthropic for --llm anthropic
 source .venv/bin/activate                      # or prefix commands with `uv run`
 export FMNJ_KB_DIR=../career-knowledge-base
-export FMNJ_DATA_DIR=~/fmnj-private-data      # anywhere outside this repo
+# FMNJ_DATA_DIR defaults to data/ (gitignored); set it to keep data elsewhere
 export FMNJ_CANDIDATE_NAME="Your Name"
 export OPENROUTER_API_KEY=...                  # only for --llm openrouter; type it in your terminal, never commit it
 uv run pytest -q
@@ -121,14 +139,14 @@ cd find-my-next-job
 ## Run
 
 ```bash
-uv run python -m src ingest --jd jd.txt --company "Company" --title "Role" --url URL   # saves data/jd/<company>_<role>=<uuid>.txt + an entry in data/job.json
+uv run python -m src ingest --jd jd.txt --company "Company" --title "Role" --url URL   # saves data/scrape/jd/<company>_<role>=<uuid>.txt + an entry in data/scrape/job.json
 uv run python -m src label JOB_ID apply --by me --source "decided before running the model"
 uv run python -m src match JOB_ID                         # embedding score + Jev; --no-jev to skip Jev
 uv run python -m src decide JOB_ID apply --fit 4 --pref 5 --reason "..."
 uv run python -m src generate JOB_ID                       # no API needed
 uv run python -m src generate JOB_ID --llm openrouter --model VENDOR/MODEL   # needs OPENROUTER_API_KEY
 uv run python -m src generate JOB_ID --llm anthropic       # needs ANTHROPIC_API_KEY
-# A new draft moves earlier unreviewed drafts to generations/<job>/_replaced/; reviewed ones stay. --keep-previous moves nothing.
+# A new draft moves earlier unreviewed drafts to data/generate/<job>/_replaced/; reviewed ones stay. --keep-previous moves nothing.
 uv run python -m src review JOB_ID GEN_ID --doc cv \
   --ratings factual_accuracy=5,relevance=4,evidence_selection=4,impact=4,writing_style=4,overall=4 \
   --comment "..." --edited my_cv.md --approve

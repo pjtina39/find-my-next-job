@@ -1,4 +1,4 @@
-"""Labels and the prediction-vs-label comparison.
+"""Prediction-vs-label comparison. Saved in data/evaluate/<job_id>/.
 
 This is the only module that reads label values. Labels are saved before
 any prediction, and the comparison checks that order.
@@ -8,33 +8,12 @@ How 'consider' is handled:
   lenient: 'consider' counts as agreeing with 'apply' (not with 'skip')
 We report both. One job is one case, not an accuracy number.
 """
-from . import store
-
-
-def save_label(job_id: str, value: str, decided_by: str, source: str) -> dict:
-    assert value in ("apply", "skip"), "label must be apply or skip"
-    p = store.path("labels", f"{job_id}.json")
-    record = {
-        "label_id": f"lbl-{job_id}-001",
-        "job_id": job_id,
-        "label_type": "apply_decision",
-        "value": value,
-        "recorded_at": store.now(),
-        "provenance": {"source": source, "decided_by": decided_by,
-                       "established_before_inference": True},
-        "semantics": "Personal application preference. Not proof of fit or hiring success.",
-        "model_input_policy": "excluded",
-    }
-    return store.write_json(p, record) and record
-
-
-def label_exists(job_id: str) -> bool:
-    """Used by the pipeline to enforce 'label first'. Does not read the value."""
-    return store.path("labels", f"{job_id}.json").exists()
+from ..common import data_store as store
+from ..label import save_label as labels
 
 
 def compare(prediction: dict) -> dict:
-    label = store.read_json(store.path("labels", f"{prediction['job_id']}.json"))
+    label = labels.read(prediction["job_id"])
     if label["recorded_at"] > prediction["created_at"]:
         raise ValueError("Label was recorded after the prediction. Not a valid comparison.")
     pred, truth = prediction["recommendation"], label["value"]

@@ -7,7 +7,7 @@ version: personal-writing-v0.3
 # Personal writing style (v0.3)
 
 Derived from Tina's own CV (KB `sources/cv-2026-11.md`) and her rules of
-27 November 2026. Approved examples live in `private-data/writing-examples/`
+27 November 2026. Approved examples live in `data/generate/_writing-examples/`
 (private, never committed). When a reviewed document is approved, add it
 there and update this file if the edits show a new rule.
 
