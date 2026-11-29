@@ -47,7 +47,9 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
     if any(not 1 <= v <= 5 for v in ratings.values()):
         raise ValueError("Ratings must be 1-5.")
 
-    gen_dir = store.path("generations", job_id, gen_id, "x").parent
+    gen_dir = store.DATA_DIR / "generations" / job_id / gen_id
+    if not gen_dir.exists():  # a replaced draft can still be reviewed
+        gen_dir = store.DATA_DIR / "generations" / job_id / "_replaced" / gen_id
     meta = store.read_json(gen_dir / "meta.json")
     original = (gen_dir / f"{doc}.md").read_text()
 

@@ -53,11 +53,11 @@ def test_unbulleted_short_lines_are_requirements_not_headings():
 
 def test_ingest_without_id_makes_company_role_uuid(env):
     cli, tmp = env
-    run(cli, "ingest", "--jd", str(FIX / "jd.txt"), "--company", "JP Morgan", "--title", "Applied AI & ML")
+    run(cli, "ingest", "--jd", str(FIX / "jd.txt"), "--company", "Acme Corp", "--title", "Data & ML Scientist")
     (jd,) = (tmp / "jobs" / "jd").iterdir()
     name, uid = jd.stem.split("=")
     company, role = name.split("_")
-    assert (company, role) == ("jp-morgan", "applied-ai-ml") and len(uid) == 36
+    assert (company, role) == ("acme-corp", "data-ml-scientist") and len(uid) == 36
     registry = json.loads((tmp / "jobs" / "job.json").read_text())
     assert registry[jd.stem]["jd_file"] == f"jd/{jd.stem}.txt"
 
@@ -71,7 +71,7 @@ def test_match_needs_label_first(env):
 
 def test_model_code_never_reads_labels():
     """Extraction, matching and generation must not touch labels."""
-    for name in ["jobs.py", "match.py", "generate.py", "judge.py", "jev_judge.py"]:
+    for name in ["jobs.py", "match.py", "generate.py", "judge.py", "jev_predict.py"]:
         src = (Path(__file__).parent.parent / "src" / name).read_text()
         assert "import evaluate" not in src and "evaluate import" not in src and '"labels"' not in src, name
 
@@ -113,6 +113,36 @@ def test_full_pipeline(env):
     fb = json.loads(next((data / "feedback" / JOB).glob("*.json")).read_text())
     assert fb["approved"] and fb["preference_pair"]["chosen"].endswith(".edited.md")
     assert fb["kb_version"] and fb["evidence_ids"]
+
+    # regenerating moves unreviewed drafts to _replaced/ but never a reviewed one
+    gens_dir = data / "generations" / JOB
+    run(cli, "generate", JOB)
+    first = sorted(p.name for p in gens_dir.iterdir() if p.name != gid)[-1]
+    run(cli, "generate", JOB)
+    live = sorted(p.name for p in gens_dir.iterdir() if p.name != "_replaced")
+    assert len(live) == 2 and gid in live
+    assert [p.name for p in (gens_dir / "_replaced").iterdir()] == [first]
+    newest = json.loads((gens_dir / live[-1] / "meta.json").read_text())
+    assert newest["replaced"] == [first], "the moved drafts are recorded in meta.json"
+
+    run(cli, "generate", JOB, "--keep-previous")
+    assert len([p for p in gens_dir.iterdir() if p.name != "_replaced"]) == 3
+
+    # a replaced draft can still be reviewed
+    run(cli, "review", JOB, first, "--doc", "cv", "--ratings", ratings)
+
+
+def test_replace_leaves_other_jobs_and_stops_on_bad_feedback(env):
+    from src import generate, store
+    for job, gen in [("job-a", "gen-1"), ("job-a", "gen-2"), ("job-b", "gen-1")]:
+        store.path("generations", job, gen, "meta.json").write_text("{}")
+    assert generate.unreviewed_drafts("job-a", keep="gen-2", reviewed=set()) == ["gen-1"]
+    assert generate.reviewed_generations("job-a") == set()
+    generate.archive_drafts("job-a", ["gen-1"])
+    assert (store.DATA_DIR / "generations" / "job-a" / "_replaced" / "gen-1").is_dir()
+    assert (store.DATA_DIR / "generations" / "job-b" / "gen-1").is_dir(), "other jobs are untouched"
+    store.path("feedback", "job-a", "fb-broken.json").write_text("{not json")
+    assert generate.reviewed_generations("job-a") is None, "unreadable feedback means move nothing"
 
 
 def test_claim_check_flags_inflated_number(env):
@@ -173,9 +203,9 @@ class FakeJev:
 
 
 def test_jev_reads_probability():
-    from src import jev_judge
+    from src import jev_predict
     fake = FakeJev()
-    r = jev_judge.judge("JD text", "Experience text", "Python, SQL", classifier=fake)
+    r = jev_predict.predict("JD text", "Experience text", "Python, SQL", classifier=fake)
     assert r["probability"] == 0.73 and r["input_tokens"] == 900
     assert fake.sent["state"] == {"job_description": "JD text", "experience": "Experience text",
                                   "skills": "Python, SQL"}
@@ -184,8 +214,8 @@ def test_jev_reads_probability():
 
 
 def test_match_with_jev_compares_with_label(env, monkeypatch):
-    from src import jev_judge
-    monkeypatch.setattr(jev_judge, "OpenRouterJevClassifier", FakeJev)
+    from src import jev_predict
+    monkeypatch.setattr(jev_predict, "OpenRouterJevClassifier", FakeJev)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     cli, tmp = env
     ingest(cli)
