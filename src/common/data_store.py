@@ -1,8 +1,8 @@
 """Where things live, and how records are saved.
 
 All private data goes in DATA_DIR (default data/, gitignored), one folder per
-step, mirroring src/: data/scrape, data/label, data/match, data/evaluate,
-data/decide, data/generate, data/review. Nothing in data/ is ever committed.
+step, mirroring src/: data/scrape_jd, data/label_job, data/match_jd, data/evaluate_match,
+data/decide_apply, data/generate_cv_cl, data/review_cv_cl. Nothing in data/ is ever committed.
 """
 import json
 import os

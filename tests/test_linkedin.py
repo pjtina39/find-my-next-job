@@ -12,10 +12,10 @@ def mods(tmp_path, monkeypatch):
     monkeypatch.setenv("FMNJ_DATA_DIR", str(tmp_path / "data"))
     from src.common import data_store as store
     importlib.reload(store)
-    from src.scrape import ingest_job, scrape_linkedin_jobs
-    from src.search import search_linkedin_jobs
-    return SimpleNamespace(store=store, ingest=ingest_job, search=search_linkedin_jobs,
-                           scrape=scrape_linkedin_jobs, data=tmp_path / "data")
+    from src.scrape_jd import scrape_jd
+    from src.search_jobs import search_jobs
+    return SimpleNamespace(store=store, ingest=scrape_jd, search=search_jobs,
+                           scrape=scrape_jd, data=tmp_path / "data")
 
 
 @asynccontextmanager
@@ -58,7 +58,7 @@ class FakeJob:
 
 
 def write_searches(m, approved=("a", "b")):
-    m.store.write_json(m.store.path("search", "searches.json"), {
+    m.store.write_json(m.store.path("search_jobs", "searches.json"), {
         "version": "searches-v1", "skill_version": "test", "kb_version": "kb1",
         "defaults": {"location": "London, United Kingdom", "limit": 10},
         "searches": [{"name": n, "query": f"q-{n}", "approved": n in approved} for n in ("a", "b")]},
@@ -77,7 +77,7 @@ def test_search_runs_only_approved_and_dedupes(mods):
     # 111 is already saved; 222 is found twice but counted once
     assert rec["new_urls"] == ["https://www.linkedin.com/jobs/view/222/", "https://www.linkedin.com/jobs/view/333/"]
     assert rec["kb_version"] == "kb1"
-    assert (m.data / "search" / "runs" / f"{rec['run_id']}.json").exists()
+    assert (m.data / "search_jobs" / "runs" / f"{rec['run_id']}.json").exists()
 
     write_searches(m, approved=())
     with pytest.raises(SystemExit):  # nothing approved
@@ -89,8 +89,8 @@ def test_search_runs_only_approved_and_dedupes(mods):
 
 def test_recent_filter_is_added_to_the_search_url():
     pytest.importorskip("linkedin_scraper")
-    from src.search import search_linkedin_jobs
-    url = search_linkedin_jobs.search_scraper(page=None, days=7)._build_search_url("x", "London")
+    from src.search_jobs import search_jobs
+    url = search_jobs.search_scraper(page=None, days=7)._build_search_url("x", "London")
     assert "keywords=x" in url and url.endswith("&f_TPR=r604800")
 
 
@@ -100,10 +100,10 @@ def test_scrape_saves_new_jobs_and_records_failures(mods):
     m.search.run(open_page=fake_page, make_scraper=FakeSearch, pause=no_pause)
     rec = m.scrape.run(open_page=fake_page, make_scraper=FakeJob, pause=no_pause)
     assert len(rec["saved"]) == 2 and rec["failed"][0]["url"].endswith("/333/")
-    registry = json.loads((m.data / "scrape" / "job.json").read_text())
+    registry = json.loads((m.data / "scrape_jd" / "job.json").read_text())
     job = registry[rec["saved"][0]]
     assert job["source"] == "linkedin" and job["search"] == "a" and job["posted_date"] == "2 days ago"
-    assert (m.data / "scrape" / "jd" / f"{job['job_id']}.txt").read_text().startswith("Description for job")
+    assert (m.data / "scrape_jd" / "jd" / f"{job['job_id']}.txt").read_text().startswith("Description for job")
 
     again = m.scrape.run(open_page=fake_page, make_scraper=FakeJob, pause=no_pause)
     assert again["saved"] == [] and again["asked"] == 1, "saved jobs are never fetched twice; the failed one is retried"
@@ -139,6 +139,6 @@ def test_jobs_only_guard():
 
 
 def test_clean_drops_show_more():
-    from src.scrape.scrape_linkedin_jobs import clean
+    from src.scrape_jd.scrape_jd import clean
     assert clean("Role Number: 2001 /\n\n… more") == "Role Number: 2001 /\n"
     assert clean("We offer pizza.\n...see more") == "We offer pizza.\n"

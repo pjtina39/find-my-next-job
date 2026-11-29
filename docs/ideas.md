@@ -16,7 +16,7 @@ Notes:
   old cache never gets used by mistake.
 - Today `src/common/knowledge_base.py` treats the KB as read-only ("We never write to the KB").
   So either the KB repo owns an `embed` step (vectors versioned with the KB
-  commit), or this repo keeps a cache in `data/embedding/` keyed by
+  commit), or this repo keeps a cache in `data/embed_jd_cv/` keyed by
   `kb_version` + model.
 - Record the vector file's version in each prediction, next to `kb_version`
   and `embed_model`.

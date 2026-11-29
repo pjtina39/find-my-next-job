@@ -6,7 +6,7 @@ version: job-search-boolean-v0.1
 
 # Boolean job searches from the KB (v0.1)
 
-Output: `$FMNJ_DATA_DIR/search/searches.json` (default `data/search/searches.json`,
+Output: `$FMNJ_DATA_DIR/search/searches.json` (default `data/search_jobs/searches.json`,
 gitignored). Search strategy is private: never write it into the repo.
 Tina reviews every search. The search command runs only searches with
 `"approved": true`.
@@ -41,12 +41,16 @@ For each term keep the skill id or evidence ids it rests on.
 
 ## 3. Write the searches
 
-- 3–6 searches, one **theme** each (e.g. applied AI and LLM evaluation, NLP
+- **Broad first.** Start with 1–2 broad searches: `(titles) NOT (exclusions)`,
+  with no skill AND group, `"theme": "broad"` and a higher limit (about 15).
+  The labels collected from them are the training data, so they must include
+  jobs Tina would skip, not only close matches. Don't narrow to her current
+  experience.
+- Then 3–5 themed searches, one **theme** each (e.g. applied AI and LLM evaluation, NLP
   data science, analytics engineering for AI products). Order by fit: the
   theme with the most evidence first.
-- Shape: `(titles) AND (core skills) NOT (exclusions)`. Add a third AND group
+- Themed shape: `(titles) AND (core skills) NOT (exclusions)`. Add a third AND group
   only if the first run returns too many off-target jobs.
-- One broad search is allowed as a recall check. Mark it `"theme": "broad"`.
 - Default location: the CV's location line. Tina's stated preference wins.
 - Put a niche search (e.g. a language skill) last, with `"approved": false`
   and a reason, so Tina decides.

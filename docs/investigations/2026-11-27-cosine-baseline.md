@@ -3,7 +3,7 @@
 **Opened:** 2026-11-27 · **Status:** open · **Slice:** 1 (one applied AI/ML job; employer kept private)
 
 Per-requirement evidence ids and scores are in the private copy
-(`data/evaluate/_investigations/2026-11-27-slice1-baseline.md`, gitignored). This
+(`data/evaluate_match/_investigations/2026-11-27-slice1-baseline.md`, gitignored). This
 public note contains no KB content and no JD text.
 
 ## Question
@@ -20,7 +20,7 @@ requirement from evidence that is only **semantically related** to it?
 | KB | `cfc8f65` (4 roles, 41 evidence, 26 skills) |
 | Method | `match-v0.5-embedding-only` |
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` |
-| Thresholds | requirement: matched ≥ 0.6, partial ≥ 0.3 · fit: apply ≥ 0.6, consider ≥ 0.4 (marked "untuned for SBERT" in `src/match/match_evidence.py`) |
+| Thresholds | requirement: matched ≥ 0.6, partial ≥ 0.3 · fit: apply ≥ 0.6, consider ≥ 0.4 (marked "untuned for SBERT" in `src/match_jd/match_jd.py`) |
 | Requirements | 24 extracted, 0 warnings; 20 scored, 2 context, 2 education (needs_human) |
 | Result | **fit 0.397 → skip** · partial 18, unsupported 2, needs_human 2 · `missing_required` = [r18] |
 | Label | apply → strict agree = False, lenient agree = False |
