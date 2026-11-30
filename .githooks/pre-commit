@@ -1,0 +1,10 @@
+#!/bin/sh
+# Block private data: nothing under data/ or private-data/ may be committed (CVs, cover letters,
+# contact details, labels, LinkedIn session). Tracked in .githooks/; turn on once per clone: git config core.hooksPath .githooks
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(data|private-data)/')
+if [ -n "$bad" ]; then
+  echo "Blocked: private files are staged for commit:" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  echo "Unstage them with: git reset -q -- data/" >&2
+  exit 1
+fi
