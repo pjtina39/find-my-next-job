@@ -1,20 +1,22 @@
 ---
 name: personal-writing
 description: Tina's writing style for tailored CVs and cover letters. Load before writing or editing any application document. It covers the fixed CV format, bullet rules, evidence selection and cover letter rules.
-version: personal-writing-v0.3
+version: personal-writing-v0.4
 ---
 
-# Personal writing style (v0.3)
+# Personal writing style (v0.4)
 
 Derived from Tina's own CV (KB `sources/cv-2026-11.md`) and her rules of
-27 November 2026. Approved examples live in `private-data/writing-examples/`
+27 November 2026. Approved examples live in `data/generate_cv_cl/_writing-examples/`
 (private, never committed). When a reviewed document is approved, add it
 there and update this file if the edits show a new rule.
 
 ## 1. Errorless (the most important rule)
 
 The whole document must have no grammar, spelling or punctuation errors.
-Run this check before handing anything over:
+`uv run python -m src proofread FILE` checks most of this list offline, and
+`prepare` refuses to make the upload PDFs until it passes. Still reread:
+the checker can't judge meaning. The checklist:
 
 - Every bullet starts with a capital letter and ends with a full stop.
 - Sentences in the summary and role lines end with full stops. Headings and
@@ -31,7 +33,10 @@ Run this check before handing anything over:
 Keep these sections in this order. Don't add or rename sections, except
 Technical Projects.
 
-1. Name, then location line, then contact line, then headline
+1. Name, then location line, then contact line, then headline.
+   The contact line is always the placeholders `{email} | {phone} | {linkedin}`.
+   Never write real contact details into a draft: `prepare` fills them from
+   `data/common/contact.json` only in the upload-ready copy.
    `APPLIED AI | DATA SCIENCE | DATA ANALYTICS`
 2. `## Summary`: 2–3 sentences
 3. `## Technical skills`: `Programming & Data:` and `Machine Learning & AI:` lines
@@ -100,20 +105,55 @@ Technical Projects.
 
 ## 7. Cover letter
 
-- About 250–350 words in 4–5 short paragraphs. Open with "Dear Hiring Team," unless a
-  name is known.
-- Paragraph 1: the role and team by name, and who Tina is now.
-- Paragraphs 2–3: each answers one theme the JD stresses most, with 1–2 pieces
-  of evidence and their results. Use the JD's words for the theme.
-- Paragraph 4: how Tina works with people, from evidence.
-- Motivation must come from Tina. Leave a `todo` until she writes it.
-- Close with "Thank you for your time. I would welcome the chance to talk." /
-  "Kind regards," and her name.
-- Don't repeat CV bullets word for word, and don't start consecutive
-  sentences or paragraphs the same way.
+Think before writing. Do both steps in the generation's private selection
+note (`data/generate_cv_cl/_tailoring/`) before drafting a word of the letter.
+
+**Step 1: read the JD as the hiring manager.** Take the role of an experienced
+hiring manager at {company} for this team, and write down:
+- the 3–5 things they most need, in the JD's own words (what is repeated or stressed);
+- the most revealing evidence: what in Tina's record would make them stop and read;
+- the worries they would have (career change, seniority, domain, gaps) and the evidence that answers each;
+- **the punchline**: one sentence on why Tina, for this role. The letter opens on it.
+
+**Step 2: write with the five elements.**
+1. **Connect skills to the role.** The most relevant experience and results,
+   matched to the needs from step 1, named in the JD's words.
+2. **Show motivation.** Why this role, company and industry. It must be Tina's
+   own words or confirmed by her; leave a `todo` until then.
+3. **Provide extra context.** Career changes, gaps, relocation, visa status or a
+   non-traditional path, framed as a strength, only when true and useful.
+4. **Demonstrate communication.** Clear, plain and errorless (section 1), in short paragraphs.
+5. **Stand out.** A tailored pitch that couldn't be sent to another company: at
+   least one link between Tina's evidence and this team's specific problem.
+
+Format: no name heading and no contact line (the CV carries them); `prepare` adds only the date
+above the greeting. About 250–350 words in 4–5 short paragraphs. Open with "Dear Hiring Team,"
+unless a name is known. Close with "Thank you for your time. I would welcome the
+chance to talk." / "Kind regards," and her name. Don't repeat CV bullets word for
+word, don't start consecutive paragraphs the same way, and every number must
+match the CV exactly.
 
 ## Voice (all documents)
+
+Follow `skills/humanize-writing` (no signs of AI writing) and run
+`uv run python -m src check-writing FILE` on every CV and cover letter before
+handing it over. `generate` also flags these as `ai_sign`.
+
 
 Plain, direct and professional. Name concrete things: the model, the data,
 the tool, the result. Avoid: passionate, cutting-edge, leverage (as a verb),
 synergy, spearheaded, results-driven, dynamic.
+
+## Changelog
+
+Each rule added from Tina's feedback: date, what changed, where it came from.
+
+- **v0.4, 29 Nov 2026**
+  - Cover letter: hiring-manager analysis, then the five elements (Tina's framework, in chat).
+  - CV contact line is always `{email} | {phone} | {linkedin}`; real details only in `prepare` (Tina, in chat).
+  - A colleague-led project is described by Tina's actual part, and called a hackathon only
+    if it was one (slice-1 review: the churn model was regular work, per the KB sources).
+  - Cover letter numbers must match the CV exactly (slice-1 review: the 20B-model figures differed).
+  - All writing follows `skills/humanize-writing` (Tina, in chat: "humanise all writing and output").
+  - Cover letter has no name heading or contact details, only the date (Tina, slice-1 PDF).
+  - Final documents go out as A4 PDFs from `prepare`, only after `proofread` and `check-writing` pass (Tina, in chat).

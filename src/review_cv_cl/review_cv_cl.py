@@ -1,13 +1,18 @@
-"""Human decisions, document ratings, edits and approval.
+"""Document ratings, edits and approval. Saved in data/review_cv_cl/<job_id>/.
 
 Rubrics are in docs/rubrics.md. Ratings are 1-5.
 A document cannot be approved while it has known factual errors,
-whatever its overall score.
+whatever its overall score. An unedited draft also can't be approved while
+the claim check flagged it (a number not in the evidence, a line with no
+evidence, a TODO): fix it in an edited file first.
 """
 import hashlib
 from pathlib import Path
 
-from . import store
+from ..common import data_store as store
+
+# claim-check flags that block approving the draft as generated (ai_sign is a style flag)
+BLOCKING_FLAGS = ("unsupported_number", "no_evidence", "unknown_evidence", "todo", "sensitive")
 
 RUBRICS = {
     "cv": ["factual_accuracy", "relevance", "evidence_selection", "impact", "writing_style", "overall"],
@@ -15,41 +20,20 @@ RUBRICS = {
 }
 
 
-def save_decision(job_id: str, prediction_id: str, decision: str, reason: str,
-                  fit_rating: int | None, preference_rating: int | None) -> dict:
-    """Final human apply/skip after seeing the prediction. Separate from the pre-inference label."""
-    assert decision in ("apply", "skip")
-    rec = {
-        "decision_id": store.new_id("dec"),
-        "job_id": job_id,
-        "prediction_id": prediction_id,
-        "decision": decision,
-        "reason": reason,
-        "qualification_fit_rating": fit_rating,     # 1-5, human view of fit
-        "personal_preference_rating": preference_rating,  # 1-5, how much she wants it
-        "decided_at": store.now(),
-    }
-    store.write_json(store.path("decisions", job_id, f"{rec['decision_id']}.json"), rec)
-    return rec
-
-
-def latest_decision(job_id: str) -> dict | None:
-    p = store.latest(store.path("decisions", job_id, "x").parent)
-    return store.read_json(p) if p else None
-
-
 def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: str,
                   factual_errors: list[str], edited_file: str | None, approve: bool) -> dict:
     assert doc in RUBRICS, f"doc must be one of {list(RUBRICS)}"
+    # Ratings are optional: the edited file and its diff are the main feedback.
+    # If any are given, give them all, so they stay comparable across reviews.
     missing = [k for k in RUBRICS[doc] if k not in ratings]
-    if missing:
+    if ratings and missing:
         raise ValueError(f"Missing ratings: {missing}")
     if any(not 1 <= v <= 5 for v in ratings.values()):
         raise ValueError("Ratings must be 1-5.")
 
-    gen_dir = store.DATA_DIR / "generations" / job_id / gen_id
+    gen_dir = store.DATA_DIR / "generate_cv_cl" / job_id / gen_id
     if not gen_dir.exists():  # a replaced draft can still be reviewed
-        gen_dir = store.DATA_DIR / "generations" / job_id / "_replaced" / gen_id
+        gen_dir = store.DATA_DIR / "generate_cv_cl" / job_id / "_replaced" / gen_id
     meta = store.read_json(gen_dir / "meta.json")
     original = (gen_dir / f"{doc}.md").read_text()
 
@@ -60,8 +44,13 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
         edited_rel = f"{doc}.{fb_id}.edited.md"
         (gen_dir / edited_rel).write_text(edited)
 
-    if approve and (factual_errors or ratings["factual_accuracy"] < 5) and not edited_file:
+    if approve and (factual_errors or ratings.get("factual_accuracy", 5) < 5) and not edited_file:
         raise ValueError("Factual errors must be fixed before approval. Pass an edited file.")
+    flagged = [f for f in meta["documents"][doc].get("claim_flags", []) if f["type"] in BLOCKING_FLAGS]
+    if approve and flagged and not edited_file:
+        raise ValueError(f"The claim check flagged {len(flagged)} line(s) in this draft "
+                         f"({', '.join(sorted({f['type'] for f in flagged}))}). Fix them in an edited file "
+                         "and pass --edited.")
 
     rec = {
         "feedback_id": fb_id,
@@ -83,7 +72,7 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
         "prompt_version": meta["prompt_version"],
         "created_at": store.now(),
     }
-    store.write_json(store.path("feedback", job_id, f"{fb_id}.json"), rec)
+    store.write_json(store.path("review_cv_cl", job_id, f"{fb_id}.json"), rec)
     return rec
 
 

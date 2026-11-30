@@ -1,6 +1,7 @@
 # private data never goes in this repo
-private-data/
 data/
+# the old layout, before data/<step>/
+private-data/
 *.local.*
 .env
 

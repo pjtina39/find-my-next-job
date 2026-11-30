@@ -14,9 +14,9 @@ Notes:
 - Key each vector by (embedding model name, evidence id, hash of the embedded
   text). Then a model change or an edited claim forces a re-embed, and an
   old cache never gets used by mistake.
-- Today `src/kb.py` treats the KB as read-only ("We never write to the KB").
+- Today `src/common/knowledge_base.py` treats the KB as read-only ("We never write to the KB").
   So either the KB repo owns an `embed` step (vectors versioned with the KB
-  commit), or this repo keeps a cache in `private-data/` keyed by
+  commit), or this repo keeps a cache in `data/embed_jd_cv/` keyed by
   `kb_version` + model.
 - Record the vector file's version in each prediction, next to `kb_version`
   and `embed_model`.

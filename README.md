@@ -13,25 +13,48 @@ This repo is public, so it holds **code and synthetic test data only**.
 Real data lives outside the repo:
 
 - Career evidence: the private `career-knowledge-base` repo, read-only (`FMNJ_KB_DIR`).
-- JDs, labels, predictions, CVs and feedback: a private data folder (`FMNJ_DATA_DIR`).
-  The default `private-data/` is gitignored.
+- JDs, labels, predictions, CVs and feedback: `data/` (`FMNJ_DATA_DIR`), which is gitignored.
+
+## Folder layout
+
+One directory per step. `src/<step>/<step>.py` is the step's only script and `data/<step>/` holds its inputs and outputs.
+`src/main.py` runs them: `python -m src run` does every automatic step that is ready, then lists what waits for you.
+
+| Step | Code (`src/`) | Data (`data/`) |
+|---|---|---|
+| search | `search_jobs/search_jobs.py` (queries come from the `job-search-boolean` skill) | `search_jobs/searches.json`, `search_jobs/runs/` |
+| scrape | `scrape_jd/scrape_jd.py` | `scrape_jd/jd/<job_id>.txt`, `scrape_jd/job.json`, `scrape_jd/runs/` |
+| label | `label_job/label_job.py`, `label_job/build_review_jd_html.py` (labelling page) | `label_job/<job_id>.json`, `label_job/review_jd.html` |
+| match | `match_jd/match_jd.py` | `match_jd/requirements/`, `match_jd/predictions/<job_id>/` |
+| LLM scores | `score_llm/score_llm.py` (Jev, LLM judge; question in `score_llm/prompts/`) | saved inside each prediction |
+| embedding | `embed_jd_cv/embed_jd_cv.py` | `embed_jd_cv/<job_id>/<prediction_id>.npz` (requirement vectors), `embed_jd_cv/_kb/` (KB evidence vectors, once per KB version) |
+| evaluate | `evaluate_match/evaluate_match.py` | `evaluate_match/<job_id>/`, `evaluate_match/dataset.jsonl` (one row per labelled job), `evaluate_match/_investigations/` |
+| decide | `decide_apply/decide_apply.py` | `decide_apply/<job_id>/` |
+| generate | `generate_cv_cl/generate_cv_cl.py` | `generate_cv_cl/<job_id>/<gen_id>/`, `generate_cv_cl/<job_id>/_replaced/`, `generate_cv_cl/_tailoring/` |
+| review | `review_cv_cl/review_cv_cl.py` | `review_cv_cl/<job_id>/` |
+| submit | `submit_application/submit_application.py` | `submit_application/<job_id>/` |
+
+Shared helpers (`data_store.py`, `knowledge_base.py`, `linkedin_browser.py`) are in `src/common/`. There are no `__init__.py` files: Python 3.3+ imports folders without them.
+Folders starting with `_` are not per-job records.
 
 ## How it works
 
 ```
-ingest JD -> label (human, before any model) -> match -> decide (human)
-          -> generate CV + cover letter -> review, edit, approve (human)
+search LinkedIn -> scrape JDs (or ingest one by hand) -> label (human, before any model)
+  -> match -> decide (human) -> generate CV + cover letter -> review, edit, approve (human)
 ```
 
 | Step | Module | What it does |
 |---|---|---|
-| ingest | `jobs.py` | Saves the JD text as-is with a stable job id |
-| label | `evaluate.py` | Saves my apply/skip call **before** matching |
-| match | `jobs.py`, `match.py`, `embed.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
-| compare | `evaluate.py` | Compares the recommendation with my label |
-| decide | `review.py` | My final apply/skip, plus fit and preference ratings |
-| generate | `generate.py` | Writes the CV and cover letter from evidence, then checks every claim |
-| review | `review.py` | Ratings, comments, edits and approval for each document |
+| search | `search_jobs/search_jobs.py` | Runs your approved boolean searches on LinkedIn; saves new job URLs |
+| scrape | `scrape_jd/scrape_jd.py` | Opens each new job page, one at a time, and saves the JD |
+| ingest | `scrape_jd/scrape_jd.py` | Saves the JD text as-is with a stable job id (scrape uses it too) |
+| label | `label_job/label_job.py` | Saves my apply/skip call **before** matching |
+| match | `match_jd/`, `embed_jd_cv/embed_jd_cv.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
+| compare | `evaluate_match/evaluate_match.py` | Compares the recommendation with my label |
+| decide | `decide_apply/decide_apply.py` | My final apply/skip, plus fit and preference ratings |
+| generate | `generate_cv_cl/generate_cv_cl.py` | Writes the CV and cover letter from evidence, then checks every claim |
+| review | `review_cv_cl/review_cv_cl.py` | Ratings, comments, edits and approval for each document |
 
 Rules the code enforces:
 
@@ -85,15 +108,14 @@ experience and skill set align with the requirements of the job description? Jev
 experience (roles + non-sensitive evidence from the KB) and skills (KB skill names).
 It returns the probability of yes. Needs `OPENROUTER_API_KEY`; `--no-jev` skips it.
 
-The question and its yes/no criteria are in `src/prompts/jev_shortlist.json`.
+The question and its yes/no criteria are in `src/score_llm/prompts/jev_shortlist.json`.
 Edit that file to change the question. The result is stored as `jev` in the
 prediction (probability, cost, latency, tokens) and compared with the label
 (`jev_probability`, `jev_agree`). Like the LLM judge, it does not change the fit
 score or the recommendation, and the label is never sent.
 
-Code: `src/jev_predict.py` (the question and the call) and `src/jev_openrouter.py`
-(points the LangChain TypeSafe classifier at OpenRouter). `langchain-typesafe` is
-pinned to `0.0.1a3` because `jev_openrouter.py` overrides internals that changed in 0.1.0.
+Code: `src/score_llm/score_llm.py` (the Jev question and call, the OpenRouter client, and the LLM judge).
+`langchain-typesafe` is pinned to `0.0.1a3` because the OpenRouter client overrides internals that changed in 0.1.0.
 
 We do not embed the whole JD as one vector. The model cuts input at about 256
 word pieces, and one vector would blur twenty requirements together.
@@ -104,9 +126,10 @@ word pieces, and one vector would blur twenty requirements together.
 uv sync                                        # creates .venv; add --extra anthropic for --llm anthropic
 source .venv/bin/activate                      # or prefix commands with `uv run`
 export FMNJ_KB_DIR=../career-knowledge-base
-export FMNJ_DATA_DIR=~/fmnj-private-data      # anywhere outside this repo
+# FMNJ_DATA_DIR defaults to data/ (gitignored); set it to keep data elsewhere
 export FMNJ_CANDIDATE_NAME="Your Name"
 export OPENROUTER_API_KEY=...                  # only for --llm openrouter; type it in your terminal, never commit it
+uv run playwright install chromium               # browser for LinkedIn search/scrape
 uv run pytest -q
 ```
 
@@ -121,14 +144,29 @@ cd find-my-next-job
 ## Run
 
 ```bash
-uv run python -m src ingest --jd jd.txt --company "Company" --title "Role" --url URL   # saves data/jd/<company>_<role>=<uuid>.txt + an entry in data/job.json
-uv run python -m src label JOB_ID apply --by me --source "decided before running the model"
+uv run python -m src run                                 # the whole pipeline: search, scrape, match labelled jobs, then list what waits for you
+                                                         # (--no-linkedin, --no-jev, --days N, --max N)
+# or step by step:
+# find jobs on LinkedIn (a Claude session writes data/search_jobs/searches.json with the job-search-boolean skill; you approve searches)
+uv run python -m src linkedin-login                      # once: sign in by hand; session saved in data/common/ (gitignored)
+uv run python -m src search                              # approved searches, jobs posted in the last 7 days (--days N, --only NAME)
+uv run python -m src scrape                              # fetch up to 25 new job pages from the latest search (--max N)
+# or add one job by hand
+uv run python -m src ingest --jd jd.txt --company "Company" --title "Role" --url URL   # saves data/scrape_jd/jd/<company>_<role>=<uuid>.txt + an entry in data/scrape_jd/job.json
+uv run python -m src label-page                          # page with every unlabelled JD: choose apply/skip/unsure, add fit/interest, download answers
+uv run python -m src label-import ~/Downloads/labels-<time>.json   # saves those labels (never overwrites one)
+uv run python -m src label JOB_ID apply --by me --source "decided before running the model"   # or one job by hand
 uv run python -m src match JOB_ID                         # embedding score + Jev; --no-jev to skip Jev
 uv run python -m src decide JOB_ID apply --fit 4 --pref 5 --reason "..."
 uv run python -m src generate JOB_ID                       # no API needed
 uv run python -m src generate JOB_ID --llm openrouter --model VENDOR/MODEL   # needs OPENROUTER_API_KEY
 uv run python -m src generate JOB_ID --llm anthropic       # needs ANTHROPIC_API_KEY
-# A new draft moves earlier unreviewed drafts to generations/<job>/_replaced/; reviewed ones stay. --keep-previous moves nothing.
+# A new draft moves earlier unreviewed drafts to data/generate_cv_cl/<job>/_replaced/; reviewed ones stay. --keep-previous moves nothing.
+uv run python -m src proofread FILE.md                    # spelling (British), grammar and punctuation, offline
+uv run python -m src check-writing FILE.md                # signs of AI writing (skills/humanize-writing)
+uv run python -m src prepare JOB_ID                       # approved CV + cover letter -> contact details filled, both checks, A4 PDFs in data/submit_application/<job>/ready/
+uv run python -m src submit JOB_ID --method referral --status sent-to-referrer --confirmation "..."   # after you send it; needs an approved CV review
+uv run python -m src export-dataset                       # labels + model features per job, for future training
 uv run python -m src review JOB_ID GEN_ID --doc cv \
   --ratings factual_accuracy=5,relevance=4,evidence_selection=4,impact=4,writing_style=4,overall=4 \
   --comment "..." --edited my_cv.md --approve
@@ -149,4 +187,7 @@ data folder, not here. One job is one case, not an accuracy number.
 - **Years of experience** is an estimate from role dates, not a claim.
 - **The extractive generator** reuses evidence wording. It is safe but reads like a list. The LLM option writes better prose but has not been run yet (no key in the build environment).
 - **The claim check** catches numbers and missing evidence. It does not catch a reworded claim that says more than the evidence.
+- **Jobs only.** While search or scrape runs, a guard in `src/common/linkedin_browser.py` lets the browser open only `linkedin.com/jobs/...` pages and blocks LinkedIn's messaging, notifications, feed, network, invitation and profile calls. The code reads and scrolls; it never clicks Apply, Message, Connect or Follow. Each run record lists anything the guard blocked.
+- **LinkedIn search uses your own account.** LinkedIn has no public job-search API, and its terms ban automated access. Search and scrape drive a visible browser signed in as you, one page at a time with a random 7–10 s pause between pages (about 10 s per job). Keep runs small. They depend on LinkedIn's page layout, via [joeyism/linkedin_scraper](https://github.com/joeyism/linkedin_scraper) pinned to a commit; when LinkedIn changes its pages, update that pin.
+- **LinkedIn's AI-powered job search** (seen 29 Nov 2026) redirects `/jobs/search/` to `/jobs/search-results/`, drops the location parameter (it fell back to United Kingdom) and may read boolean operators loosely. The first real run still returned on-target London and UK jobs. Check results before trusting a search.
 - **No UI, no application filling.** Planned for Friday.

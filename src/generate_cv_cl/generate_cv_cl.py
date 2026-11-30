@@ -13,7 +13,8 @@ import json
 import os
 import re
 
-from . import store
+from ..common import data_store as store
+from ..common import writing_check
 
 GENERATOR_VERSION = "extractive-v0.1"
 PROMPT_VERSION = "cv-cl-prompt-v0.1"
@@ -192,6 +193,9 @@ def check_claims(doc: list, kb: dict) -> list[dict]:
     evs = {e["id"]: e for e in kb["evidence"]}
     flags = []
     for i, ln in enumerate(doc):
+        if ln["kind"] != "todo":  # signs of AI writing (skills/humanize-writing)
+            for h in writing_check.check_text(ln["text"]):
+                flags.append({"line": i, "type": "ai_sign", "sign": h["sign"], "value": h["match"], "text": ln["text"]})
         if ln["kind"] in ("header", "role", "todo"):
             if ln["kind"] == "todo":
                 flags.append({"line": i, "type": "todo", "text": ln["text"]})
@@ -230,7 +234,7 @@ def generate(job: dict, jd: str, kb: dict, prediction: dict, provider: str | Non
     """provider: None = extractive, 'anthropic' / 'openrouter' = API call,
     'file' = lines written elsewhere (e.g. by a Claude session) in the same
     JSON format as the LLM output. All go through the same claim check.
-    replace: earlier unreviewed drafts for this job move to generations/<job>/_replaced/."""
+    replace: earlier unreviewed drafts for this job move to data/generate_cv_cl/<job>/_replaced/."""
     use_llm = provider is not None
     name = os.environ.get("FMNJ_CANDIDATE_NAME", "Candidate")
     evidence, excluded = select_evidence(kb, prediction, allow_sensitive)
@@ -242,7 +246,7 @@ def generate(job: dict, jd: str, kb: dict, prediction: dict, provider: str | Non
         docs = extractive(job, kb, prediction, evidence, name)
 
     gen_id = store.new_id("gen")
-    folder = store.path("generations", job["job_id"], gen_id, "x").parent
+    folder = store.path("generate_cv_cl", job["job_id"], gen_id, "x").parent
     meta = {
         "generation_id": gen_id,
         "job_id": job["job_id"],
@@ -278,14 +282,14 @@ def generate(job: dict, jd: str, kb: dict, prediction: dict, provider: str | Non
     return meta
 
 
-REPLACED_DIR = "_replaced"  # generations/<job>/_replaced/<gen_id>: old drafts, kept but out of the way
+REPLACED_DIR = "_replaced"  # data/generate_cv_cl/<job>/_replaced/<gen_id>: old drafts, kept but out of the way
 
 
 def reviewed_generations(job_id: str) -> set[str] | None:
     """Generation ids that have feedback. None if any feedback file can't be read:
     then we can't tell which drafts are safe to move."""
     ids = set()
-    for p in store.path("feedback", job_id, "x").parent.glob("*.json"):
+    for p in store.path("review_cv_cl", job_id, "x").parent.glob("*.json"):
         try:
             ids.add(store.read_json(p)["generation_id"])
         except (OSError, ValueError, KeyError, TypeError):
@@ -296,14 +300,14 @@ def reviewed_generations(job_id: str) -> set[str] | None:
 def unreviewed_drafts(job_id: str, keep: str, reviewed: set[str]) -> list[str]:
     """This job's earlier drafts that nobody has reviewed. Reviewed drafts stay
     in place: their ratings, edits and preference pairs are the feedback data."""
-    gens = store.path("generations", job_id, "x").parent
+    gens = store.path("generate_cv_cl", job_id, "x").parent
     return [d.name for d in sorted(gens.iterdir())
             if d.is_dir() and d.name != REPLACED_DIR and d.name != keep and d.name not in reviewed]
 
 
 def archive_drafts(job_id: str, names: list[str]) -> None:
-    """Move replaced drafts to generations/<job>/_replaced/ (inside the private data folder)."""
-    gens = store.path("generations", job_id, "x").parent
+    """Move replaced drafts to data/generate_cv_cl/<job>/_replaced/."""
+    gens = store.path("generate_cv_cl", job_id, "x").parent
     (gens / REPLACED_DIR).mkdir(exist_ok=True)
     for name in names:
         (gens / name).rename(gens / REPLACED_DIR / name)
