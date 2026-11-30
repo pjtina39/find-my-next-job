@@ -130,6 +130,7 @@ export FMNJ_KB_DIR=../career-knowledge-base
 export FMNJ_CANDIDATE_NAME="Your Name"
 export OPENROUTER_API_KEY=...                  # only for --llm openrouter; type it in your terminal, never commit it
 uv run playwright install chromium               # browser for LinkedIn search/scrape
+git config core.hooksPath .githooks              # once per clone: blocks committing data/ (CVs, contacts, labels)
 uv run pytest -q
 ```
 
