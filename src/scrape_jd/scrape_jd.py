@@ -1,7 +1,8 @@
 """Step: scrape. Save job descriptions to data/scrape_jd/.
 
   - Save one JD by hand (`ingest`), or
-  - fetch the job pages found by a LinkedIn search run (`scrape`) and save each JD.
+  - fetch the job pages found by LinkedIn search runs (`scrape`) and save each JD.
+    Every search run's unsaved jobs stay queued until scraped, newest run first.
 
 Saved as data/scrape_jd/jd/<job_id>.txt (the text, unchanged) plus an entry in
 data/scrape_jd/job.json. The job id is <company>_<role>=<uuid>, e.g.
@@ -109,11 +110,14 @@ async def fetch(page, todo: list[tuple[str, str]], make_scraper=job_scraper,
         if i:
             await pause()
         try:
-            out.append((url, search, await scraper.scrape(url)))
+            job = await scraper.scrape(url)
         except stops as e:
             return out, f"{type(e).__name__}: {e}"
         except Exception as e:  # one bad page shouldn't end the run
-            out.append((url, search, f"{type(e).__name__}: {e}"))
+            job = f"{type(e).__name__}: {e}"
+        if linkedin_browser.signed_out(getattr(page, "url", "")):
+            return out, linkedin_browser.SIGN_IN_AGAIN  # this job stays queued for the next run
+        out.append((url, search, job))
     return out, None
 
 
@@ -122,21 +126,37 @@ def clean(text: str) -> str:
     return re.sub(r"\s*(…|\.\.\.)\s*(see |show )?more\s*$", "", text, flags=re.I).rstrip() + "\n"
 
 
+def queued(run_id: str | None = None) -> list[tuple[str, str, str]]:
+    """Job URLs from search runs that aren't saved yet: (url, search name, search run id).
+    Every search run counts, newest first, so a job left over by an earlier run
+    is never dropped. One entry per LinkedIn job. run_id: only that run."""
+    folder = store.path("search_jobs", "runs", "x").parent
+    if run_id:
+        runs = [store.read_json(folder / f"{run_id}.json")]
+    else:
+        runs = [store.read_json(p) for p in sorted(folder.glob("*.json"), reverse=True)] if folder.exists() else []
+    if not runs:
+        raise SystemExit("No search run yet. Run: uv run python -m src search")
+    done, out = ingested_linkedin_ids(), []
+    for r in runs:
+        for res in r["results"]:
+            for u in res["new_urls"]:
+                jid = linkedin_job_id(u)
+                if jid and jid not in done:
+                    done.add(jid)
+                    out.append((u, res["name"], r["run_id"]))
+    return out
+
+
 def run(run_id: str | None = None, max_jobs: int = 25, open_page=linkedin_browser.open_page,
         make_scraper=job_scraper, pause=linkedin_browser.pause) -> dict:
-    from ..search_jobs import search_jobs as search
-    search_run = store.read_json(store.path("search_jobs", "runs", f"{run_id}.json")) if run_id else search.latest_run()
-    if not search_run:
-        raise SystemExit("No search run yet. Run: uv run python -m src search")
-
-    done = ingested_linkedin_ids()
-    pending = [(u, r["name"]) for r in search_run["results"] for u in r["new_urls"]
-               if linkedin_job_id(u) not in done]
+    pending = queued(run_id)
     todo = pending[:max_jobs]
+    run_of = {u: rid for u, _, rid in todo}
 
     async def go():
         async with open_page() as page:
-            return await fetch(page, todo, make_scraper, pause)
+            return await fetch(page, [(u, name) for u, name, _ in todo], make_scraper, pause)
 
     fetched, stopped = asyncio.run(go()) if todo else ([], None)
     saved, failed = [], []
@@ -147,12 +167,12 @@ def run(run_id: str | None = None, max_jobs: int = 25, open_page=linkedin_browse
         rec = ingest(None, clean(job.job_description), {
             "company": job.company or "unknown", "title": job.job_title or "unknown",
             "source_url": url, "location": job.location, "source": "linkedin",
-            "search": name, "search_run_id": search_run["run_id"],
+            "search": name, "search_run_id": run_of[url],
             "posted_date": job.posted_date, "applicant_count": job.applicant_count})
         saved.append(rec["job_id"])
 
     scrape_id = store.new_id("scrape")
-    record = {"scrape_id": scrape_id, "search_run_id": search_run["run_id"], "created_at": store.now(),
+    record = {"scrape_id": scrape_id, "search_run_ids": sorted(set(run_of.values())), "created_at": store.now(),
               "code_version": store.git_rev(store.REPO_DIR), "asked": len(todo),
               "saved": saved, "failed": failed, "stopped_early": stopped,
               "left_for_next_run": len(pending) - len(fetched),

@@ -142,3 +142,43 @@ def test_clean_drops_show_more():
     from src.scrape_jd.scrape_jd import clean
     assert clean("Role Number: 2001 /\n\n… more") == "Role Number: 2001 /\n"
     assert clean("We offer pizza.\n...see more") == "We offer pizza.\n"
+
+
+def signed_out_page():
+    @asynccontextmanager
+    async def page():
+        yield SimpleNamespace(url="https://www.linkedin.com/login?session_redirect=x")
+    return page
+
+
+def test_expired_session_stops_search_and_scrape(mods):
+    m = mods
+    write_searches(m)
+    with pytest.raises(SystemExit) as e:  # not "0 found"
+        m.search.run(open_page=signed_out_page(), make_scraper=FakeSearch, pause=no_pause)
+    assert "linkedin-login" in str(e.value)
+
+    m.search.run(open_page=fake_page, make_scraper=FakeSearch, pause=no_pause)
+    rec = m.scrape.run(open_page=signed_out_page(), make_scraper=FakeJob, pause=no_pause)
+    assert "linkedin-login" in rec["stopped_early"]
+    assert rec["saved"] == [] and rec["failed"] == [] and rec["left_for_next_run"] == 3, "nothing marked as failed"
+
+
+def test_scrape_keeps_jobs_from_earlier_search_runs(mods):
+    m = mods
+    write_searches(m)
+    m.search.run(open_page=fake_page, make_scraper=FakeSearch, pause=no_pause)   # finds 111, 222, 333
+    m.scrape.run(max_jobs=1, open_page=fake_page, make_scraper=FakeJob, pause=no_pause)
+    RESULTS["q-c"] = ["https://www.linkedin.com/jobs/view/444/"]
+    try:
+        m.store.write_json(m.store.path("search_jobs", "searches.json"), {
+            "searches": [{"name": "c", "query": "q-c", "approved": True}]}, overwrite=True)
+        m.search.run(open_page=fake_page, make_scraper=FakeSearch, pause=no_pause)  # a newer run, only 444
+        rec = m.scrape.run(open_page=fake_page, make_scraper=FakeJob, pause=no_pause)
+    finally:
+        del RESULTS["q-c"]
+    urls = [f["url"] for f in rec["failed"]]
+    saved = [json.loads((m.data / "scrape_jd" / "job.json").read_text())[j]["source_url"] for j in rec["saved"]]
+    assert sorted(saved) == ["https://www.linkedin.com/jobs/view/222/", "https://www.linkedin.com/jobs/view/444/"]
+    assert urls == ["https://www.linkedin.com/jobs/view/333/"], "the older run's jobs are still scraped"
+    assert len(rec["search_run_ids"]) == 2

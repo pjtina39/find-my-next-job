@@ -75,6 +75,7 @@ async def collect(page, searches: list[dict], days: int, defaults: dict,
         location = s.get("location") or defaults.get("location")
         limit = s.get("limit") or defaults.get("limit", 10)
         urls = await make_scraper(page, days).search(keywords=s["query"], location=location, limit=limit)
+        linkedin_browser.check_signed_in(page)  # an expired session would look like "0 found"
         new = []
         for u in urls:
             jid = scrape_jd.linkedin_job_id(u)
@@ -111,7 +112,3 @@ def run(days: int = 7, only: list[str] | None = None, open_page=linkedin_browser
     store.write_json(store.path("search_jobs", "runs", f"{run_id}.json"), record)
     return record
 
-
-def latest_run() -> dict | None:
-    p = store.latest(store.path("search_jobs", "runs", "x").parent)
-    return store.read_json(p) if p else None

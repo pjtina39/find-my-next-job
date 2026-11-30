@@ -14,6 +14,7 @@ no internet, and it lives in data/ (gitignored).
 """
 import html
 import json
+import re
 import webbrowser
 
 from ..common import data_store as store
@@ -55,7 +56,8 @@ def highlight_terms() -> dict:
 def build(open_browser: bool = False) -> tuple[str, int]:
     jobs = unlabelled_jobs()
     safe = lambda x: json.dumps(x, ensure_ascii=False).replace("</", "<\\/")  # safe inside <script>
-    page = PAGE.replace("__DATA__", safe(jobs)).replace("__TERMS__", safe(highlight_terms())).replace("__BUILT__", html.escape(store.now()))
+    values = {"DATA": safe(jobs), "TERMS": safe(highlight_terms()), "BUILT": html.escape(store.now())}
+    page = re.sub(r"__(DATA|TERMS|BUILT)__", lambda m: values[m.group(1)], PAGE)  # one pass: JD text is never re-scanned
     out = store.path("label_job", "review_jd.html")
     out.write_text(page)
     if open_browser:

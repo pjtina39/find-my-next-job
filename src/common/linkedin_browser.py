@@ -45,6 +45,28 @@ def allowed(url: str, is_page: bool) -> bool:
     return True  # scripts, images, styles and job data the Jobs page needs
 
 
+class SignedOut(SystemExit):
+    """LinkedIn sent the browser to a sign-in page: the saved session has expired."""
+
+
+SIGN_IN_AGAIN = "LinkedIn signed you out. Run: uv run python -m src linkedin-login"
+
+
+def signed_out(url: str) -> bool:
+    """True for LinkedIn's sign-in, checkpoint and authwall pages."""
+    u = urlparse(url or "")
+    host = u.hostname or ""
+    return (host == "linkedin.com" or host.endswith(".linkedin.com")) and (u.path or "/").startswith(SIGN_IN_PATHS)
+
+
+def check_signed_in(page) -> None:
+    """Raise SignedOut if the page landed on a sign-in page. The library only spots
+    checkpoint and authwall, not /login, so without this an expired session looks
+    like "0 jobs found" or "no description"."""
+    if signed_out(getattr(page, "url", "")):
+        raise SignedOut(SIGN_IN_AGAIN)
+
+
 async def _guard(route):
     req = route.request
     if allowed(req.url, req.is_navigation_request()):

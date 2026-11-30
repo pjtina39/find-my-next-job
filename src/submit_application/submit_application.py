@@ -8,10 +8,12 @@
    only in these upload-ready files. Refused if a placeholder has no value.
 2. You send the application yourself (company site, LinkedIn, email or a referral).
 3. record: data/submit_application/<job_id>/<submission_id>.json with the
-   approved files, and outcome "pending" until you hear back.
+   approved files and the PDFs you sent, and outcome "pending" until you hear back.
+   Refused until prepare has run for the documents approved now.
 Both steps are refused until the CV for this job has an approved review.
 """
 import re
+from pathlib import Path
 
 from ..common import data_store as store
 
@@ -88,6 +90,14 @@ def prepare(job_id: str, allow_issues: bool = False) -> dict:
             text = letter_header() + text
         files[f"{doc}_pdf"] = render_pdf(text, pdf, kind=doc)
     files["issues_allowed"] = problems
+    # what was prepared, from which approved review, so submit can check it is current
+    store.write_json(out_dir / "prepared.json", {
+        "prepared_at": store.now(),
+        "documents": {d: {"feedback_id": fb["feedback_id"], "generation_id": fb["generation_id"],
+                          "approved_file": fb["approved_file"],
+                          "sent_file": str(Path(files[f"{d}_pdf"]).relative_to(store.DATA_DIR))}
+                      for d, fb in docs.items()},
+        "issues_allowed": problems}, overwrite=True)
     return files
 
 
@@ -169,6 +179,11 @@ def record(job_id: str, method: str, status: str, confirmation: str = "", note: 
     docs = approved_documents(job_id)
     if "cv" not in docs:
         raise SystemExit("The CV has no approved review yet (review --approve). Nothing is recorded as sent unapproved.")
+    manifest = store.path("submit_application", job_id, "ready", "prepared.json")
+    prepared = store.read_json(manifest)["documents"] if manifest.exists() else {}
+    stale = [d for d, fb in docs.items() if prepared.get(d, {}).get("feedback_id") != fb["feedback_id"]]
+    if stale:
+        raise SystemExit(f"No upload-ready files for the approved {', '.join(stale)}. Run: uv run python -m src prepare {job_id}")
     sub_id = store.new_id("sub")
     rec = {
         "submission_id": sub_id,
@@ -179,7 +194,8 @@ def record(job_id: str, method: str, status: str, confirmation: str = "", note: 
         "confirmation": confirmation,          # e.g. application id, email subject, referrer's reply
         "note": note,
         "documents": {d: {"generation_id": fb["generation_id"], "feedback_id": fb["feedback_id"],
-                          "file": f"generate_cv_cl/{job_id}/{fb['generation_id']}/{fb['approved_file']}"}
+                          "approved_file": f"generate_cv_cl/{job_id}/{fb['generation_id']}/{fb['approved_file']}",
+                          "sent_file": prepared[d]["sent_file"]}   # the filled-in PDF from prepare
                       for d, fb in docs.items()},
         "approved_by_human": True,              # the CV review was approved before this record could exist
         "submitted_by": submitted_by,

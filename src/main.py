@@ -101,7 +101,7 @@ def cmd_submit(a):
     rec = submit_application.record(a.job_id, a.method, a.status, a.confirmation or "", a.note or "", a.by)
     print(f"Submission recorded: {rec['submission_id']} ({rec['method']}, {rec['status']}), outcome pending")
     for d, info in rec["documents"].items():
-        print(f"  {d}: {info['file']}")
+        print(f"  {d}: {info['sent_file']}")
 
 
 def cmd_proofread(a):
@@ -290,10 +290,18 @@ def cmd_run(a):
     ready = [j for j in jobs if job_status(j) == "match"]
     print(f"== match_jd + score_llm + evaluate_match: {len(ready)} labelled job(s) ==")
     kb = kbmod.load() if ready else None
+    errors = []
     for job_id in ready:
-        pred, cmp, _, _ = match_job(job_id, jev=jev, kb=kb)
+        try:
+            pred, cmp, _, _ = match_job(job_id, jev=jev, kb=kb)
+        except Exception as e:  # a Jev timeout or a bad JD shouldn't stop the other jobs
+            errors.append(job_id)
+            print(f"  {job_id}: FAILED {type(e).__name__}: {e}")
+            continue
         jev_p = (pred.get("jev") or {}).get("probability")
         print(f"  {job_id}: fit {pred['fit_score']} -> {pred['recommendation']}, Jev {jev_p}, label {cmp['label']}")
+    if errors:
+        print(f"  {len(errors)} job(s) failed and stay in the match queue: run again, or match JOB_ID to see the error")
 
     ranked = []
     for job_id in jobs:
@@ -346,7 +354,7 @@ def main(argv=None):
     s.set_defaults(f=cmd_search)
 
     s = sub.add_parser("scrape", help="fetch job pages from a search run and save each JD")
-    s.add_argument("--run", help="search run id (default: latest)")
+    s.add_argument("--run", help="only this search run id (default: every run's unsaved jobs, newest first)")
     s.add_argument("--max", type=int, default=25, help="at most this many job pages (default 25)")
     s.set_defaults(f=cmd_scrape)
 

@@ -6,7 +6,7 @@ version: job-search-boolean-v0.1
 
 # Boolean job searches from the KB (v0.1)
 
-Output: `$FMNJ_DATA_DIR/search/searches.json` (default `data/search_jobs/searches.json`,
+Output: `$FMNJ_DATA_DIR/search_jobs/searches.json` (default `data/search_jobs/searches.json`,
 gitignored). Search strategy is private: never write it into the repo.
 Tina reviews every search. The search command runs only searches with
 `"approved": true`.

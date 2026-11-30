@@ -15,10 +15,11 @@ import re
 from . import data_store as store
 
 # American spellings that break the British-spelling rule (word stems)
-AMERICAN = re.compile(r"\b(?:optimiz|analyz|organiz|prioritiz|summariz|recogniz|realiz|utiliz|specializ|"
+AMERICAN = re.compile(r"\b(?:(?:optimiz|analyz|organiz|prioritiz|summariz|recogniz|realiz|utiliz|specializ|"
                       r"standardiz|normaliz|visualiz|categoriz|customiz|minimiz|maximiz|characteriz|emphasiz|"
-                      r"finaliz|operationaliz|modeling|labeling|behavior|color|favor|honor|center(?:s|ed)?\b)\w*",
-                      re.I)
+                      r"finaliz|operationaliz)\w*|modeling|labeling|behaviors?|behavioral(?:ly)?|"
+                      r"colors?|colored|coloring|favors?|favored|favoring|favorable|favorite|favorites|"
+                      r"honors?|honored|honoring|honorable|centers?|centered)\b", re.I)
 UK_TO_US = [(r"isation", "ization"), (r"isations", "izations"), (r"ise$", "ize"), (r"ises$", "izes"),
             (r"ised$", "ized"), (r"ising$", "izing"), (r"yse$", "yze"), (r"ysed$", "yzed"), (r"ysing$", "yzing"),
             (r"our$", "or"), (r"ours$", "ors"), (r"tre$", "ter"), (r"tres$", "ters"), (r"lling$", "ling"),

@@ -315,6 +315,9 @@ def test_embeddings_dataset_unsure_and_submit(env):
         run(cli, "prepare", JOB)
     (data / "common" / "contact.json").write_text(json.dumps(
         {"email": "test@example.com", "phone": "+44 0000 000000", "linkedin": "linkedin.com/in/test"}))
+    with pytest.raises(SystemExit) as e:  # nothing prepared yet
+        run(cli, "submit", JOB, "--method", "referral", "--status", "sent-to-referrer")
+    assert "prepare" in str(e.value)
     run(cli, "prepare", JOB)
     ready = (data / "submit_application" / JOB / "ready" / "cv.md").read_text()
     assert "test@example.com | +44 0000 000000 | linkedin.com/in/test" in ready and "{" not in ready
@@ -322,7 +325,8 @@ def test_embeddings_dataset_unsure_and_submit(env):
     assert "{email}" in approved, "the reviewed draft keeps the placeholders"
     run(cli, "submit", JOB, "--method", "referral", "--status", "sent-to-referrer", "--confirmation", "sent 29 Nov")
     sub = json.loads(next((data / "submit_application" / JOB).glob("*.json")).read_text())
-    assert sub["outcome"] == "pending" and sub["documents"]["cv"]["file"].endswith(".edited.md")
+    assert sub["outcome"] == "pending" and sub["documents"]["cv"]["approved_file"].endswith(".edited.md")
+    assert sub["documents"]["cv"]["sent_file"].endswith("_CV.pdf"), "the record names the file that was sent"
     assert main.job_status(JOB) == "done"
 
 
@@ -346,6 +350,9 @@ def test_proofread_catches_basic_errors(env):
     assert {"bullet starts lower case", "bullet has no full stop", "double space", "space before punctuation",
             "American spelling (use British)", "spelling?", "hyphen in number range (use an en dash: 94–97%)",
             "hyphen in date range (use an en dash: Jun 2025 – Now)", "use 'a'", "sentence has no full stop"} <= rules
+    us = [i for i in proofread("- Honorary research fellow in colorectal data.\n") if i["rule"].startswith("American")]
+    assert us == [], "British words that start like US ones"
+    assert {i["rule"] for i in proofread("- Built a color model to honor favorites.\n")} >= {"American spelling (use British)"}
     good = ("## Work\n- Optimised an LLM pipeline, cutting costs by 13% (Jun 2025 – Now).\n"
             "## Education\n- University College London, BSc Mathematics, 2011 – 2015\n")
     assert proofread(good) == []
@@ -395,8 +402,71 @@ def test_private_data_is_never_tracked():
     repo = Path(__file__).parent.parent
     ignored = lambda p: subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", p]).returncode == 0
     for p in ["data/generate_cv_cl/job/gen-1/cv_edited.md", "data/submit_application/job/ready/CV.pdf",
-              "data/common/contact.json", "data/label_job/job.json"]:
+              "data/common/contact.json", "data/label_job/job.json", "private-data/generations/job/cv.md"]:
         assert ignored(p), f"{p} must be gitignored"
     tracked = subprocess.run(["git", "-C", str(repo), "ls-files", "data", "private-data"],
                              capture_output=True, text=True).stdout.strip()
     assert tracked == "", f"private files are tracked: {tracked}"
+
+
+def test_review_refuses_unedited_flagged_draft(env):
+    cli, tmp = env
+    data = tmp / "data"
+    ingest(cli)
+    run(cli, "label", JOB, "apply", "--by", "tester", "--source", "test")
+    run(cli, "match", JOB, "--no-jev")
+    run(cli, "decide", JOB, "apply")
+    run(cli, "generate", JOB)
+    gen = next(p for p in (data / "generate_cv_cl" / JOB).iterdir() if p.name.startswith("gen-"))
+    meta = json.loads((gen / "meta.json").read_text())
+    meta["documents"]["cv"]["claim_flags"] = [{"line": 3, "type": "unsupported_number", "value": "99%", "text": "x"}]
+    (gen / "meta.json").write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="claim check flagged"):
+        run(cli, "review", JOB, gen.name, "--doc", "cv", "--approve")
+    edited = tmp / "cv.md"
+    edited.write_text("# Test Person\n- Fixed.\n")
+    run(cli, "review", JOB, gen.name, "--doc", "cv", "--edited", str(edited), "--approve")
+
+
+def test_run_carries_on_when_one_job_fails(env, capsys, monkeypatch):
+    cli, tmp = env
+    ingest(cli)
+    run(cli, "ingest", "other-job", "--jd", str(FIX / "jd.txt"), "--company", "Other", "--title", "Role")
+    run(cli, "label", JOB, "apply", "--by", "tester", "--source", "test")
+    run(cli, "label", "other-job", "skip", "--by", "tester", "--source", "test")
+    real = cli.match_job
+
+    def flaky(job_id, **kw):
+        if job_id == JOB:
+            raise TimeoutError("OpenRouter timed out")
+        return real(job_id, **kw)
+    monkeypatch.setattr(cli, "match_job", flaky)
+    run(cli, "run", "--no-linkedin", "--no-jev")
+    out = capsys.readouterr().out
+    assert "FAILED TimeoutError" in out and "== dataset:" in out and "== waiting for you ==" in out
+    assert cli.job_status("other-job") != "match", "the other job was matched"
+    assert cli.job_status(JOB) == "match", "the failed job stays queued"
+
+
+def test_kb_vectors_are_new_when_evidence_text_changes(env):
+    import numpy as np
+    from src.common import data_store as store
+    from src.embed_jd_cv import embed_jd_cv as embed
+    req = (np.zeros((1, 3)), ["r01"], ["req"])
+    a = embed.save("job", "pred-1", "kb1", {"requirements": req, "evidence": (np.zeros((1, 3)), ["e1"], ["old claim"])})
+    b = embed.save("job", "pred-2", "kb1", {"requirements": req, "evidence": (np.ones((1, 3)), ["e1"], ["edited claim"])})
+    c = embed.save("job", "pred-3", "kb1", {"requirements": req, "evidence": (np.ones((1, 3)), ["e1"], ["edited claim"])})
+    assert a["evidence"] != b["evidence"] and b["evidence"] == c["evidence"]
+    assert np.load(store.DATA_DIR / b["evidence"])["vectors"].sum() == 3
+
+
+def test_label_page_survives_placeholder_text_in_a_jd(env, tmp_path):
+    cli, tmp = env
+    jd = tmp_path / "jd.txt"
+    jd.write_text((FIX / "jd.txt").read_text() + "\nOdd text: __TERMS__ and __BUILT__.\n")
+    run(cli, "ingest", "odd-job", "--jd", str(jd), "--company", "Odd", "--title", "Role")
+    from src.label_job import build_review_jd_html
+    out, n = build_review_jd_html.build()
+    page = open(out).read()
+    assert n == 1 and "Odd text: __TERMS__ and __BUILT__." in page
+    assert page.count('<script id="terms" type="application/json">__TERMS__') == 0

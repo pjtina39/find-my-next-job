@@ -2,12 +2,17 @@
 
 Rubrics are in docs/rubrics.md. Ratings are 1-5.
 A document cannot be approved while it has known factual errors,
-whatever its overall score.
+whatever its overall score. An unedited draft also can't be approved while
+the claim check flagged it (a number not in the evidence, a line with no
+evidence, a TODO): fix it in an edited file first.
 """
 import hashlib
 from pathlib import Path
 
 from ..common import data_store as store
+
+# claim-check flags that block approving the draft as generated (ai_sign is a style flag)
+BLOCKING_FLAGS = ("unsupported_number", "no_evidence", "unknown_evidence", "todo", "sensitive")
 
 RUBRICS = {
     "cv": ["factual_accuracy", "relevance", "evidence_selection", "impact", "writing_style", "overall"],
@@ -41,6 +46,11 @@ def save_feedback(job_id: str, gen_id: str, doc: str, ratings: dict, comment: st
 
     if approve and (factual_errors or ratings.get("factual_accuracy", 5) < 5) and not edited_file:
         raise ValueError("Factual errors must be fixed before approval. Pass an edited file.")
+    flagged = [f for f in meta["documents"][doc].get("claim_flags", []) if f["type"] in BLOCKING_FLAGS]
+    if approve and flagged and not edited_file:
+        raise ValueError(f"The claim check flagged {len(flagged)} line(s) in this draft "
+                         f"({', '.join(sorted({f['type'] for f in flagged}))}). Fix them in an edited file "
+                         "and pass --edited.")
 
     rec = {
         "feedback_id": fb_id,
