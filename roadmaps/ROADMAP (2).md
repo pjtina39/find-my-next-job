@@ -1,9 +1,9 @@
 # Personal AI Engineering — Roadmap
 
-**Last updated:** 29 November 2026  
+**Last updated:** 30 November 2026  
 **Sprint:** Complete first vertical slice, then publish portfolio case study  
 **Milestone:** Career Agent on portfolio and CV  
-**Current focus:** `find-my-next-job` — V0.1 (tailored documents awaiting human review) and early V0.2 job discovery
+**Current focus:** `find-my-next-job` — V0.1 slice done (CV and cover letter approved, PDFs ready for the referral) and V0.2 job discovery
 
 Key: `[x]` done and checked against the repo or saved records · `[ ]` not done; *partial* notes say what exists.
 
@@ -15,7 +15,8 @@ Build one real end-to-end vertical slice before scaling to multiple job sources.
 
 ## Master roadmap — priority order
 
-- [ ] Finish the Career Agent first vertical slice (the slice-1 job): the slice ends when I approve the tailored CV and cover letter. *Partial: ingest → label → match → decide → generate done; my review and approval remain.* The application itself goes through a friend's referral, outside the agent.
+- [x] Finish the Career Agent first vertical slice (the slice-1 job): the slice ends when I approve the tailored CV and cover letter. Done 29 Nov: ingest → label → match → decide → generate → review → approve, then `prepare` made the upload-ready PDFs. The application itself goes through a friend's referral, outside the agent.
+- [ ] Send the PDFs to my friend, then record it: `submit JOB_ID --method referral --status sent-to-referrer` (run `prepare` again first).
 - [ ] Publish a privacy-safe project case study on the existing [Vercel portfolio](https://tina-portfolio-jet.vercel.app/).
 - [ ] Add the project and portfolio link to the CV.
 - [ ] Continue using and improving the agent during the job search.
@@ -86,7 +87,7 @@ Prioritise a working local pipeline and real application over UI or deployment. 
 ### 1. Setup and ingest
 - [x] Establish human decision for the slice-1 job: Apply
 - [x] Create or open `find-my-next-job` and connect existing private KB (read-only via `FMNJ_KB_DIR`; KB commit recorded on every record)
-- [ ] Confirm exact JD, vacancy status and referral route. *Partial: route = a friend's referral; I send the approved CV and cover letter to them.*
+- [ ] Confirm exact JD, vacancy status and referral route. *Partial: route = a friend's referral; the approved CV and cover letter PDFs are ready to send. Vacancy status not rechecked.*
 - [x] Persist original JD, job ID, source and pre-inference human label; keep label out of inference context (`match` refuses to run without a label; a test checks model code never reads labels)
 - [ ] Extract required/preferred skills, experience, achievements expected, responsibilities and mandatory requirements into a standard job schema. *Partial: rule-based extraction gives required / preferred / responsibility / context lines, years and education flags (24 requirements for this JD). No achievements field yet; an LLM extractor (Haiku) is planned.*
 
@@ -101,44 +102,50 @@ Prioritise a working local pipeline and real application over UI or deployment. 
 - [x] Generate documents only after human decision to apply (enforced by `generate`)
 
 ### 3. Personal writing skill and application generation
-- [x] Create `skills/personal-writing/SKILL.md` with concise, plain English, evidence-grounded claims, achievement-focused bullets and natural professional tone (v0.3; fixed November CV format, Technical Projects section)
+- [x] Create `skills/personal-writing/SKILL.md` with concise, plain English, evidence-grounded claims, achievement-focused bullets and natural professional tone (v0.4: fixed November CV format, Technical Projects section, cover letter framework: hiring-manager read first, then five elements)
+- [x] `skills/humanize-writing/SKILL.md` (v0.1): avoid Wikipedia's signs of AI writing in every output; `check-writing` flags them
 - [ ] Add separate CV and cover letter style rules and private approved writing examples. *Partial: separate CV and cover letter rules are in the skill; the private examples folder exists but has no approved examples yet.*
 - [x] Generate tailored CV and cover letter using JD, retrieved evidence and versioned writing skill (Claude session, `generate --from-file`)
 - [x] Validate claims and metrics against source evidence; check sensitivity before external use (claim check flags unsupported numbers, missing evidence, sensitive items and TODOs)
 - [x] Save original outputs and evidence references
-- [ ] Review each document separately for factual accuracy, relevance, evidence selection, writing style and overall quality (1–5). *Ready: `review` command and rubrics exist. Waiting on: contact details, churn model date and outcome, 404 hackathon organiser and outcome, cover letter motivation line.*
-- [ ] Save ratings, comments, edits, approved versions and explicit preference pairs where appropriate. *Code ready and tested; no real review saved yet.*
-- [ ] Approve final documents only after factual errors are resolved
+- [x] Review each document separately for factual accuracy, relevance, evidence selection, writing style and overall quality. *Both reviewed and edited by hand; no 1–5 ratings given (ratings are now optional: the edits are the feedback).*
+- [x] Save ratings, comments, edits, approved versions and explicit preference pairs where appropriate. *Edits, approved versions and preference pairs (edited vs generated) saved for both documents; no ratings.*
+- [x] Approve final documents only after factual errors are resolved (an unedited draft with claim-check flags can't be approved)
+- [x] Contact details stay as `{email}`-style placeholders in every draft and review; `prepare` fills them from a private file and refuses if one is empty
+- [x] Proofreading guardrail before sending: British spelling, grammar, punctuation, bullet full stops, en dashes; offline, nothing sent out
+- [x] Export ATS-friendly A4 PDFs (selectable text, one column); the cover letter carries only the date, no name heading or contacts
 
 ### 4. Application automation
 
 *Not part of slice 1: that application goes through a friend's referral. Kept for later jobs that are applied for directly.*
 
 - [ ] Inspect the employer's application form and permitted automation options
-- [ ] Map known career data to fields; request missing information instead of guessing
-- [ ] Populate fields and upload approved documents where supported
+- [ ] Map known career data to fields; request missing information instead of guessing. *Partial: `prepare` fills contact placeholders and names what's missing; no form mapping yet.*
+- [ ] Populate fields and upload approved documents where supported. *Partial: upload-ready PDFs; no upload.*
 - [ ] Pause for final human review and explicit submission approval
 - [ ] Submit application or use manual fallback for login, CAPTCHA, referral or platform restrictions
-- [ ] Save confirmed submission status, application ID, document versions and timestamp; initialise recruitment outcome as pending
+- [ ] Save confirmed submission status, application ID, document versions and timestamp; initialise recruitment outcome as pending. *Code ready and tested: `submit` records the approved and sent files with outcome pending; not used for a real job yet.*
 
 ### 5. Feedback persistence and smoke test
 - [ ] Persist separate job decision, CV quality, cover letter quality and application outcome records. *Partial: decision, CV and cover letter review records exist; no application outcome record yet.*
 - [ ] Link records by job/application/generation IDs; store KB, embedding, scorer, prompt and writing skill versions. *Partial: job, prediction and generation ids link up; KB, embedding model, code and Jev model versions are stored. Writing skill version is not yet stored in the generation record.*
-- [ ] Test one end-to-end run and confirm feedback survives restart. *Partial: the full pipeline is tested on synthetic data; the real run has reached generate.*
+- [ ] Test one end-to-end run and confirm feedback survives restart. *Partial: the full pipeline is tested on synthetic data (33 tests); the real run reached approval and upload-ready PDFs, and records survive restarts. `run` does every automatic step and lists what waits for me.*
 - [x] Commit code without private data or secrets; document actual results and blockers (all private data in gitignored `data/`; slice-1 baseline documented)
 
 ### Definition of done
 - [x] Slice-1 JD ingested and relevant evidence retrieved using embeddings and cosine similarity
 - [x] Independent match scoring completed with JEV or explicitly identified fallback; human decision recorded
-- [ ] Tailored CV and cover letter reviewed for accuracy and personal writing style; feedback and approved versions saved
+- [x] Tailored CV and cover letter reviewed for accuracy and personal writing style; feedback and approved versions saved
 - [ ] ~~Application populated and submitted with explicit approval, or external blocker documented and manual fallback used~~ *Not for this slice: application by a friend's referral.*
-- [ ] First labelled case and document feedback available for future training. *Partial: labelled case saved; document feedback pending.*
+- [x] First labelled case and document feedback available for future training (label, edits and preference pairs; `export-dataset` writes one row per labelled job)
 
 ### Repository changes since the first run
 - Slice-1 baseline and investigation logged; ideas log started (27 Nov).
 - Regenerating moves unreviewed drafts to `data/generate_cv_cl/<job>/_replaced/` and records them; reviewed drafts never move (PR #3, merged 29 Nov).
 - One folder per step in `src/` and `data/` (search, scrape, label, match, embedding, evaluate, decide, generate, review); descriptive file names; skills discoverable in `.claude/skills/`.
 - Employer name removed from public files (older git history still contains it).
+- One script per step, `main.py` runs the pipeline, labelling page, proofreading and AI-writing checks, PDF export; ten review fixes (PR #4, merged 30 Nov).
+- Roadmap tracked; the hook that blocks `data/` from commits is in `.githooks/` so clones get it (PR #5, merged 30 Nov).
 
 ## P1 — Publish Career Agent and update CV
 
@@ -166,10 +173,12 @@ As sufficient representative data accumulates, train and validate personalised m
 ### V0.2 — Scale job discovery and automation
 
 Started 29 Nov 2026 (branch `feature/boolean-search`):
-- [x] `job-search-boolean` skill: a Claude session turns the KB and CV into LinkedIn boolean searches with a keyword bank traced to evidence; saved to `data/search_jobs/searches.json` for approval (6 searches drafted, none approved yet)
+- [x] `job-search-boolean` skill: a Claude session turns the KB and CV into LinkedIn boolean searches with a keyword bank traced to evidence; saved to `data/search_jobs/searches.json` for approval (8 searches drafted, broad first; none approved yet)
 - [x] `linkedin-login`, `search` and `scrape` commands (Playwright via joeyism/linkedin_scraper, pinned): approved searches → job URLs from the last N days → one job page at a time (random 7–10 s pause, about 10 s per job) → JD saved with source URL, search name and posted date
 - [x] Jobs-only guard: the browser can open only `linkedin.com/jobs` pages; messaging, notifications, feed, network and profile calls are blocked and logged
 - [x] First real run: 1 search → 10 new jobs; 3 scraped, 7 queued. LinkedIn's AI-powered search drops the location filter and may read boolean loosely
+- [x] Queued jobs from every search run are kept until scraped; an expired LinkedIn session stops the run with a sign-in message
+- [x] Labelling page: one HTML page with each unlabelled JD, matched search words highlighted, Apply / Skip / Unsure with reasons and ratings; answers saved as JSON and imported with `label-import`
 - [ ] Label the 3 scraped jobs; approve searches
 - [ ] Haiku extraction in parallel (facts and requirement list per JD; no apply/skip score before the human label)
 - [ ] Integrate permitted job APIs through independent adapters. *LinkedIn has no public job-search API; current search uses your own signed-in browser, so keep runs small.*
@@ -198,8 +207,8 @@ flowchart TD
     J -->|No| K[Retain baseline]
 ```
 
-- [ ] Build job review interface: Yes / No, optional unsure or deferred, reasons and separate qualification-fit and interest ratings.
-- [ ] Capture labels independently of model recommendations where practical; log whether reviewer saw the prediction.
+- [x] Build job review interface: Yes / No, optional unsure or deferred, reasons and separate qualification-fit and interest ratings (the labelling page).
+- [x] Capture labels independently of model recommendations where practical; log whether reviewer saw the prediction. *Matching refuses to run before a label exists and the labelling page shows no model output, so no label is made after seeing a prediction.*
 - [ ] Review diverse jobs, including positive and negative examples and jobs outside current retrieval shortlist.
 - [ ] Persist original JD, source, job ID, embedding model/version, JD embedding, cosine retrieval features, JEV scores, skill coverage, seniority, salary/location where known, preference features, label and timestamp.
 - [ ] Keep missing features explicit; exclude post-decision information and human labels from inference inputs.
