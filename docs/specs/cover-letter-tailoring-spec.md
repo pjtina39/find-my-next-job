@@ -1,7 +1,10 @@
-# Cover Letter Tailoring — Skill Design Specification
+# Cover Letter Tailoring: Skill Design Specification (v2)
 
-Tina's spec, 1 Dec 2026. The skill built from it: `skills/application-writing/cover-letter.md`.
-Section 12 (validation logic and tests) is not built yet.
+Tina's spec, v2 (1 Dec 2026). The skill built from it:
+`skills/application-writing/cover-letter.md`. Section 8's candidate-specific
+narrative lives in the private career KB as narrative records
+(`data/narrative.json`), not here. Section 12's tests are partly built
+(claim check and narrative grounding).
 
 ## 1. Objective
 
@@ -10,6 +13,8 @@ Create a skill that generates authentic, concise, role-specific cover letters us
 The cover letter should complement the CV, not convert its bullet points into prose. It should communicate who the candidate is, how they think, how they deliver value and why the opportunity is a logical next step.
 
 **Core principle: Tailor the argument, not the person.**
+
+**Narrative principle: Do not build a story around achievements. Use achievements to tell the candidate's story.**
 
 ## 2. Inputs
 
@@ -25,10 +30,11 @@ Treat missing evidence as missing, not as permission to invent details.
 
 | Component | Tailoring level | Purpose |
 |---|---|---|
-| Who I am | Low | Establish a consistent professional identity and career trajectory. |
-| How I think | Medium | Select a genuine working principle relevant to the employer's priorities. |
-| How I deliver | High | Retrieve evidence demonstrating that principle in practice. |
-| What drives me next | High | Connect genuine career motivations to this specific opportunity. |
+| My journey | Low | Explain the experiences, curiosity and decisions that shaped the candidate's career. |
+| What I value in research or analytical work | Medium | Reveal what the candidate genuinely enjoys about investigating problems and interpreting findings. |
+| What I value in problem-solving | Medium | Explain what makes a solution meaningful; demonstrate this with role-relevant evidence. |
+| Supporting evidence | High | Select projects that demonstrate the chosen values and address employer priorities. |
+| What I look for next | High | Connect genuine career motivations to this specific opportunity. |
 | Closing | None | Close briefly and professionally. |
 
 These are narrative functions, not mandatory paragraph headings. Combine them when it improves flow.
@@ -37,18 +43,26 @@ These are narrative functions, not mandatory paragraph headings. Combine them wh
 
 Keep facts, values and underlying motivations consistent across applications. Change the emphasis, evidence selection and framing according to the role. Do not manufacture a new persona or motivation.
 
+### Three independent tailoring layers
+
+- **Content tailoring:** select relevant, verified evidence and technical details.
+- **Narrative tailoring:** select the genuine career journey, values and motivations that connect the evidence to the role. Define these before choosing achievements.
+- **Style personalisation:** express the narrative in the candidate's own natural language. Do not confuse sophisticated prose with authentic voice.
+
 ## 4. Narrative design
 
 Use one central argument throughout the letter:
 
 ```text
-Professional identity / career journey
+My journey: what shaped my interests
     ↓
-Relevant observation or working principle
+What I value in research / analytical work
     ↓
-Evidence: decision → action → outcome
+What I value in problem-solving
     ↓
-Genuine motivation for this opportunity
+Evidence supporting those values: decision → action → outcome
+    ↓
+What I look for next and why this role fits
 ```
 
 How I think and How I deliver must be connected: the evidence should demonstrate the stated principle rather than introduce an unrelated achievement.
@@ -56,7 +70,7 @@ How I think and How I deliver must be connected: the evidence should demonstrate
 Where supported by the KB, use reasoning-driven storytelling:
 
 ```text
-Observation or challenge → judgment → action → outcome → relevance
+Observation or challenge → judgement → action → outcome → relevance
 ```
 
 Not every example needs every step. Select the details that reveal the candidate's thinking without making the letter unnecessarily long. Never invent a challenge, thought process or causal relationship to complete this structure.
@@ -83,9 +97,15 @@ Select the narrative based on actual job priorities, not the job title alone.
 
 ## 6. Generation workflow
 
+### Upstream suitability gate
+
+Use the existing job-matching workflow and human apply/skip label where available. Identify core requirements, transferable skills, domain-specific gaps, qualifications and career alignment. A high semantic similarity or requirement coverage does not establish suitability when a central requirement is missing. Flag weak-fit roles for human review before investing in tailoring; do not automatically reject every missing qualification or invent experience to compensate. For example, LLM evaluation experience transfers to model validation but does not establish fraud or credit risk modelling experience. Do not assign uncalibrated hiring probabilities.
+
+### Drafting workflow
+
 1. **Analyse the JD:** Identify the top two or three employer priorities, expected outcomes and relevant team context. Distinguish explicit requirements from inference.
 2. **Retrieve candidate context:** Retrieve professional identity, relevant working principles, evidence and genuine motivations. Retrieve reasoning and decisions, not only achievement summaries.
-3. **Select the central argument:** Choose one authentic theme that connects the candidate's experience to the employer's needs.
+3. **Select the central argument:** Define the candidate's genuine journey, relevant values and next-step motivation before choosing achievements. Connect these to the employer's needs without manufacturing interest in its domain.
 4. **Select supporting evidence:** Prefer one or two strong examples over a catalogue of achievements. Check personal contribution, relevance, measurable outcomes and supporting sources.
 5. **Build the narrative:** Connect identity, thinking, delivery and motivation. Ensure each paragraph advances the argument.
 6. **Draft:** Write a concise, natural cover letter in the candidate's voice.
@@ -100,6 +120,7 @@ Reuse existing schemas where possible; do not create a duplicate knowledge base.
 |---|---|
 | Professional identity | Career trajectory, background, transferable strengths |
 | Working principles | Principle, context, supporting evidence IDs, candidate confirmation |
+| Personal narrative | Origin of interests, career decisions and reasons, intellectual curiosity, what the candidate enjoys, sources of satisfaction, confirmed values |
 | Project evidence | Problem, observation, decision, rationale, contribution, action, outcome, metric definitions, source references |
 | Career motivations | Genuine interests, preferred work, future direction, candidate confirmation |
 | Writing preferences | Tone, length, preferred language, expressions to avoid |
@@ -110,14 +131,24 @@ Distinguish candidate-confirmed facts and motivations from model-inferred interp
 ## 8. Writing guidelines
 
 - Use plain, natural English; be concise, direct, confident and professional.
-- Default to approximately 200–300 words, adjusting to the employer's instructions and available evidence.
+- Aim for a concise one-page letter; use approximately 200–400 words as a flexible guide, not a hard limit. Preserve meaningful personal context rather than cutting it solely to meet a word count.
+- Prefer language the candidate would naturally write, not merely language they can understand. Use straightforward sentence structures, varied openings and British English for this candidate. Avoid repeated participial openings (e.g. Having...), dangling modifiers and unnecessarily elaborate transitions.
+- Preserve the candidate's preferred technical terminology when accurate; explain internal terminology when necessary for external readers.
+- Avoid repeating the same motivation or value in different words. Each paragraph should add a distinct personal insight or supporting example.
 - Show qualities through decisions and actions rather than unsupported self-description.
 - Preserve meaningful technical detail and verified business outcomes.
-- Use active voice and accurate ownership verbs: led, co-developed, contributed, evaluated, etc.
+- Use active voice and accurate ownership verbs, such as led, co-developed, contributed and evaluated.
 - Avoid excessive corporate language, flattery, generic enthusiasm, keyword stuffing and formulaic transitions.
 - Avoid repeating motivation in multiple paragraphs or listing unrelated achievements.
 - Do not force personal storytelling where the evidence does not support it.
 - Do not introduce career-change explanations, redundancy details or other personal information without approval.
+
+### Candidate-specific narrative
+
+Stored in the private career KB as narrative records (`data/narrative.json`:
+journey, values, motivations, each with its supporting evidence ids and marked
+`confirmed` or `inferred`). These are candidate-specific context, not mandatory
+sentences or universal motivations. Do not infer domain enthusiasm from the JD.
 
 ## 9. Validation rubric
 
@@ -140,6 +171,10 @@ Evaluate each dimension separately; do not confuse writing quality with factual 
 - No fabricated experience, motivations, decisions, qualifications or metrics.
 - No unsupported claims about the employer or team.
 - No exaggeration of personal ownership or production deployment.
+- Distinguish cross-model agreement from accuracy against human ground truth; do not generalise results beyond the measured task.
+- Check whether each example demonstrates a personal value rather than repeating a CV bullet.
+- Check that the candidate's motivations are confirmed and that the letter does not disguise core qualification gaps.
+- Check natural voice against accepted edits; simplify wording the candidate would not naturally use.
 - Verify metric units, baselines, comparison scope and percentage vs. multiplicative differences.
 - Do not treat an LLM's confidence score as proof of factual accuracy.
 - Unresolved material claims require human review before submission.
@@ -154,7 +189,8 @@ A complete, ready-to-review letter without internal annotations, evidence IDs or
 
 ### B. Tailoring rationale (internal)
 
-- Employer priorities and central narrative.
+- Employer priorities, suitability gate result and central narrative.
+- Candidate-confirmed journey, values and motivations selected for this role.
 - Selected working principle and supporting evidence IDs.
 - Why each example was selected.
 - What was tailored versus kept consistent.
@@ -171,6 +207,18 @@ The internal rationale must never be included in the submitted cover letter.
 - The candidate can review and correct motivations or interpretations before submission.
 - The workflow integrates with the existing JD matching, evidence retrieval and human-in-the-loop application pipeline.
 
-## 12. Implementation request
+## 12. Feedback and regression tests
+
+Capture accepted and rejected edits with reasons, distinguishing factual corrections, evidence selection, narrative changes and style preferences. Promote recurring confirmed preferences into the skill or existing KB; do not generalise a one-off edit automatically.
+
+Test that:
+- Two similar job titles with different core responsibilities produce different evidence emphasis and suitability decisions without changing the candidate's identity.
+- A strong semantic match with missing core domain experience is flagged for review.
+- An achievement-only draft is revised to reveal genuine journey and values, without invented reasoning.
+- A verbose or unnatural draft is simplified without losing technical precision.
+- Agreement metrics are not rewritten as accuracy or general model equivalence.
+- Missing or conflicting evidence and unconfirmed motivations are surfaced before submission.
+
+## 13. Implementation request
 
 Use this specification to create a reusable cover-letter-tailoring skill. Inspect the existing repository structure, career KB schemas and application-generation workflow first. Reuse existing components and conventions. Produce the skill instructions, input/output contract, validation logic and representative tests covering different job types, missing evidence, conflicting metrics and unsupported motivations. Keep the first implementation minimal and human-in-the-loop; do not introduce a new database, classifier or complex orchestration unless justified.

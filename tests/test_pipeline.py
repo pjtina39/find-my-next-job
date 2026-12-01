@@ -158,6 +158,28 @@ def test_claim_check_flags_inflated_number(env):
     assert "unsupported_number" in types and "no_evidence" in types
 
 
+def test_claim_check_accepts_confirmed_narrative_only(env):
+    from src.common import knowledge_base as kb
+    from src.generate_cv_cl import generate_cv_cl as generate
+    from src.review_cv_cl import review_cv_cl as review
+    k = kb.load(FIX / "kb")
+    assert [n["id"] for n in generate.confirmed_narrative(k)] == ["test-value-evaluation"]
+    doc = [{"text": "I like finding out whether a model really works before anyone relies on it.",
+            "evidence_ids": ["test-value-evaluation"], "kind": "claim"},
+           {"text": "I want to work in finance.", "evidence_ids": ["test-motivation-guess"], "kind": "claim"}]
+    flags = generate.check_claims(doc, k)
+    assert [f["line"] for f in flags] == [1], "a confirmed value is grounded; an inferred one is not"
+    assert flags[0]["type"] == "unconfirmed_narrative" and "unconfirmed_narrative" in review.BLOCKING_FLAGS
+
+
+def test_kb_without_narrative_still_loads(tmp_path):
+    import shutil
+    from src.common import knowledge_base as kb
+    shutil.copytree(FIX / "kb", tmp_path / "kb")
+    (tmp_path / "kb" / "data" / "narrative.json").unlink()
+    assert kb.load(tmp_path / "kb")["narrative"] == []
+
+
 def test_missing_required_caps_apply_at_consider():
     from src.match_jd import match_jd as match
     ok = {"id": "r01", "type": "required", "status": "matched"}
