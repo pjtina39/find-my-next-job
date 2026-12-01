@@ -1,4 +1,4 @@
-"""Flags signs of AI writing (skills/humanize-writing). Used by generate's claim
+"""Flags signs of AI writing (skills/application-writing/humanize.md). Used by generate's claim
 check and by `python -m src check-writing FILE ...`.
 
 A flag means "reread and probably rewrite", not "wrong": literal uses can stay.

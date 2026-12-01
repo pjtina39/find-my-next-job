@@ -1,17 +1,12 @@
----
-name: humanize-writing
-description: Write like a person, not a chatbot. Avoid the signs of AI writing listed on Wikipedia. Use for every piece of writing and output (CVs, cover letters, docs, README, commit and PR text, messages), and run `check-writing` on files before handing them over.
-version: humanize-writing-v0.1
----
-
-# Write like a person (v0.1)
+# Write like a person (application-writing)
 
 Source: [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing),
 read 29 November 2026. The page warns that no single sign proves anything;
 clusters do. The aim is not to hide AI, it is to write specific, plain,
 checkable text: concrete facts instead of generic praise.
 
-Check files with `uv run python -m src check-writing FILE ...`. It flags the
+Applies to all writing and output: CVs, cover letters, docs, README, commit
+and PR text, messages. Check files with `uv run python -m src check-writing FILE ...`. It flags the
 word and pattern signs below. A flag is a prompt to rewrite, not an automatic
 error: a literal use ("robust standard errors") can stay.
 
@@ -101,8 +96,3 @@ rewrite the paragraph.
 The page lists these as **not** reliable signs: perfect grammar, formal tone,
 transition words on their own ("Notably", "Consequently"), plain or "bland"
 prose. Keep writing errorless. Don't make text sloppy to look human.
-
-## Changelog
-
-- **v0.1, 29 Nov 2026**: first version, from the Wikipedia page, at Tina's request
-  ("humanise all writing and output").
