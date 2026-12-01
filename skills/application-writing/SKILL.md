@@ -1,10 +1,10 @@
 ---
 name: application-writing
 description: Tina's application writing in one skill. Tailor a CV or a cover letter to a job description from her career knowledge base, in her fixed format and voice, with every claim grounded and no signs of AI writing. Load before writing, tailoring or editing any CV or cover letter. Read humanize.md for any other writing too (docs, README, commit and PR text, messages).
-version: application-writing-v1.1
+version: application-writing-v1.2
 ---
 
-# Application writing (v1.1)
+# Application writing (v1.2)
 
 One skill for everything Tina sends to employers. This file holds the rules
 for every document. Then read the file for the task:
@@ -16,8 +16,9 @@ for every document. Then read the file for the task:
 | Any writing at all, including both of the above | [humanize.md](humanize.md) |
 
 Derived from Tina's own CV (KB `sources/cv-2026-11.md`), her rules from
-27 November 2026 on, and her cover-letter tailoring spec
-(`docs/specs/cover-letter-tailoring-spec.md`). Approved examples live in
+27 November 2026 on, and her cover-letter tailoring spec v2
+(`docs/specs/cover-letter-tailoring-spec.md`). Her journey, values and
+motivations live in the KB as narrative records, not in this skill. Approved examples live in
 `data/generate_cv_cl/_writing-examples/` (private, never committed). When a
 reviewed document is approved, add it there and update these files if the
 edits show a new rule.
@@ -45,7 +46,8 @@ the checker can't judge meaning. The checklist:
 
 ## 2. Grounding and sensitivity
 
-- Every claim about Tina comes from KB evidence and lists its id.
+- Every claim about Tina comes from KB evidence and lists its id. A value or
+  motivation comes from a confirmed KB narrative record and lists its id.
   Facts Tina states in conversation that aren't yet in the KB are allowed, but
   they're logged in the selection note and should be added to the KB.
 - Treat missing evidence as missing, not as permission to invent. No
@@ -82,6 +84,15 @@ the checker can't judge meaning. The checklist:
 
 Each rule added from Tina's feedback: date, what changed, where it came from.
 
+- **v1.2, 1 Dec 2026**: cover letter rebuilt on Tina's spec v2 (Tina, in chat,
+  after the "expanded CV" critique; `docs/case-study/challenges.md`).
+  - Narrative before content: the argument comes from KB narrative records
+    (journey, values, motivations), then the evidence that shows it.
+  - Leave out achievements that fit the JD but not the narrative; no connective glue.
+  - Stop and ask Tina when the fit is weak or a needed value or motivation isn't recorded.
+  - The claim check accepts confirmed narrative ids and blocks inferred ones.
+  - Length stays 250–400 words in at most four body paragraphs (v1.1); spec v2
+    suggests a flexible 200–400.
 - **v1.1, 1 Dec 2026**: cover letter length is 250–400 words in no more than
   four body paragraphs (Tina, in chat; was about 200–300 words in 3–5 paragraphs).
 - **v1.0, 1 Dec 2026**: personal-writing (v0.4), humanize-writing (v0.1) and

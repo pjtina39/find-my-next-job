@@ -1,0 +1,23 @@
+[
+  {
+    "id": "test-value-evaluation",
+    "kind": "value",
+    "topic": "research",
+    "statement": "I like finding out whether a model really works before anyone relies on it.",
+    "evidence_ids": ["test-llm-eval"],
+    "source": {"ref": "sources/narrative/test.md", "quote": "finding out whether a model really works"},
+    "status": "confirmed",
+    "checked_on": "2026-12-01",
+    "visibility": "private"
+  },
+  {
+    "id": "test-motivation-guess",
+    "kind": "motivation",
+    "statement": "Drafted from other material: wants to work in finance.",
+    "evidence_ids": [],
+    "source": {"ref": "sources/narrative/test.md", "quote": "wants to work in finance"},
+    "status": "inferred",
+    "checked_on": "2026-12-01",
+    "visibility": "private"
+  }
+]

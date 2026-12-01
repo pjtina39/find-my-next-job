@@ -17,7 +17,7 @@ from ..common import data_store as store
 from ..common import writing_check
 
 GENERATOR_VERSION = "extractive-v0.1"
-PROMPT_VERSION = "cv-cl-prompt-v0.1"
+PROMPT_VERSION = "cv-cl-prompt-v0.2"  # v0.2: narrative records
 MODEL = "claude-opus-5-5"
 MAX_BULLETS_TOP_ROLE = 5
 MAX_BULLETS_OTHER = 2
@@ -140,6 +140,8 @@ Rules:
 - Give each line the evidence ids it uses. Headers and plain courtesy lines use an empty list.
 - Use kind: header, role, summary, claim, skills, text or todo.
 - If something the JD asks for is not in the evidence, do not cover it. Add a 'todo' line instead.
+- The cover letter's argument comes from the narrative records (the candidate's journey, values and motivations, in her words). Choose the theme from them first, then the one or two pieces of evidence that show it. Leave out evidence that fits the JD but not the theme. Cite narrative ids like evidence ids.
+- Never invent a motivation, value or reason. If the letter needs one that is not in the narrative records, add a 'todo' line asking for it.
 - Plain, direct British English. No buzzwords."""
 
 
@@ -149,7 +151,8 @@ def llm(job: dict, jd: str, kb: dict, evidence: list, name: str,
              "claim": e["claim"], "metrics": e["metrics"]} for e in evidence]
     roles = [{k: r[k] for k in ["id", "org", "title", "start", "end"]} for r in kb["experience"]]
     user = (f"Candidate name: {name}\n\nJob: {job['title']} at {job['company']}\n\nJD:\n{jd}\n\n"
-            f"Roles:\n{json.dumps(roles)}\n\nEvidence:\n{json.dumps(pack)}")
+            f"Roles:\n{json.dumps(roles)}\n\nEvidence:\n{json.dumps(pack)}\n\n"
+            f"Narrative:\n{json.dumps(confirmed_narrative(kb))}")
     if provider == "openrouter":
         return openrouter(model, user)
 
@@ -188,9 +191,17 @@ def openrouter(model: str, user: str) -> dict:
 NUM = re.compile(r"\d[\d,.]*\s?%?|\d+(?:\.\d+)?\s?(?:days|hrs|hours|x)")
 
 
+def confirmed_narrative(kb: dict) -> list[dict]:
+    """Narrative records Tina confirmed. Inferred ones never reach a generator."""
+    return [{k: n.get(k) for k in ["id", "kind", "topic", "statement", "evidence_ids"]}
+            for n in kb.get("narrative", []) if n["status"] == "confirmed"]
+
+
 def check_claims(doc: list, kb: dict) -> list[dict]:
-    """Return flags. Empty list = every number and claim traced to evidence."""
+    """Return flags. Empty list = every number and claim traced to evidence,
+    and every value or motivation traced to a narrative record Tina confirmed."""
     evs = {e["id"]: e for e in kb["evidence"]}
+    narr = {n["id"]: n for n in kb.get("narrative", [])}
     flags = []
     for i, ln in enumerate(doc):
         if ln["kind"] != "todo":  # signs of AI writing (skills/application-writing/humanize.md)
@@ -200,14 +211,20 @@ def check_claims(doc: list, kb: dict) -> list[dict]:
             if ln["kind"] == "todo":
                 flags.append({"line": i, "type": "todo", "text": ln["text"]})
             continue
-        unknown = [x for x in ln["evidence_ids"] if x not in evs]
+        unknown = [x for x in ln["evidence_ids"] if x not in evs and x not in narr]
         if unknown:
             flags.append({"line": i, "type": "unknown_evidence", "ids": unknown, "text": ln["text"]})
         cited = [evs[x] for x in ln["evidence_ids"] if x in evs]
-        if ln["kind"] == "claim" and not cited:
+        told = [narr[x] for x in ln["evidence_ids"] if x in narr]
+        if ln["kind"] == "claim" and not cited and not told:
             flags.append({"line": i, "type": "no_evidence", "text": ln["text"]})
+        for n in told:
+            if n["status"] != "confirmed":
+                flags.append({"line": i, "type": "unconfirmed_narrative", "narrative_id": n["id"],
+                              "text": ln["text"]})
         source = " ".join(e["claim"] + " " + e["source"]["quote"] + " " +
                           " ".join(m["value"] for m in e["metrics"]) for e in cited)
+        source += " " + " ".join(n["statement"] for n in told)
         for n in NUM.findall(ln["text"]):
             n = n.strip().rstrip(".,")
             if n and n not in source:

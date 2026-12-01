@@ -12,7 +12,8 @@ from pathlib import Path
 from ..common import data_store as store
 
 # claim-check flags that block approving the draft as generated (ai_sign is a style flag)
-BLOCKING_FLAGS = ("unsupported_number", "no_evidence", "unknown_evidence", "todo", "sensitive")
+BLOCKING_FLAGS = ("unsupported_number", "no_evidence", "unknown_evidence", "todo", "sensitive",
+                  "unconfirmed_narrative")
 
 RUBRICS = {
     "cv": ["factual_accuracy", "relevance", "evidence_selection", "impact", "writing_style", "overall"],
