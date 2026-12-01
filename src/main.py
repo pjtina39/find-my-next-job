@@ -133,7 +133,7 @@ def cmd_check_writing(a):
         for h in hits:
             print(f"  line {h['line']}: {h['sign']}: {h['match']!r}")
     if total:
-        print("Reread each one (skills/humanize-writing). Literal uses can stay.")
+        print("Reread each one (skills/application-writing/humanize.md). Literal uses can stay.")
 
 
 def cmd_export(a):
@@ -430,7 +430,7 @@ def main(argv=None):
     s.add_argument("--note"); s.add_argument("--by", default="me")
     s.set_defaults(f=cmd_submit)
 
-    s = sub.add_parser("check-writing", help="flag signs of AI writing in text files (skills/humanize-writing)")
+    s = sub.add_parser("check-writing", help="flag signs of AI writing in text files (skills/application-writing/humanize.md)")
     s.add_argument("files", nargs="+")
     s.set_defaults(f=cmd_check_writing)
 

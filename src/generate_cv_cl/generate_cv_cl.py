@@ -193,7 +193,7 @@ def check_claims(doc: list, kb: dict) -> list[dict]:
     evs = {e["id"]: e for e in kb["evidence"]}
     flags = []
     for i, ln in enumerate(doc):
-        if ln["kind"] != "todo":  # signs of AI writing (skills/humanize-writing)
+        if ln["kind"] != "todo":  # signs of AI writing (skills/application-writing/humanize.md)
             for h in writing_check.check_text(ln["text"]):
                 flags.append({"line": i, "type": "ai_sign", "sign": h["sign"], "value": h["match"], "text": ln["text"]})
         if ln["kind"] in ("header", "role", "todo"):

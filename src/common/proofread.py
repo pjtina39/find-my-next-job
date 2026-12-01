@@ -1,7 +1,7 @@
 """Proofreading guardrail: spelling, grammar and punctuation, all offline.
 
 Used by `python -m src proofread FILE ...` and by `prepare`, which refuses to
-make upload files while anything is flagged. Rules follow the personal-writing
+make upload files while anything is flagged. Rules follow the application-writing
 skill: British spelling, every bullet ends with a full stop, en dashes for ranges.
 
 Spelling: pyspellchecker (offline, American word list). A British form is

@@ -102,8 +102,8 @@ Prioritise a working local pipeline and real application over UI or deployment. 
 - [x] Generate documents only after human decision to apply (enforced by `generate`)
 
 ### 3. Personal writing skill and application generation
-- [x] Create `skills/personal-writing/SKILL.md` with concise, plain English, evidence-grounded claims, achievement-focused bullets and natural professional tone (v0.4: fixed November CV format, Technical Projects section, cover letter framework: hiring-manager read first, then five elements)
-- [x] `skills/humanize-writing/SKILL.md` (v0.1): avoid Wikipedia's signs of AI writing in every output; `check-writing` flags them
+- [x] Create `skills/personal-writing/SKILL.md` with concise, plain English, evidence-grounded claims, achievement-focused bullets and natural professional tone (v0.4: fixed November CV format, Technical Projects section, cover letter framework: hiring-manager read first, then five elements). Merged into `skills/application-writing` v1.0 on 1 Dec
+- [x] `skills/humanize-writing/SKILL.md` (v0.1): avoid Wikipedia's signs of AI writing in every output; `check-writing` flags them. Now `skills/application-writing/humanize.md`
 - [ ] Add separate CV and cover letter style rules and private approved writing examples. *Partial: separate CV and cover letter rules are in the skill; the private examples folder exists but has no approved examples yet.*
 - [x] Generate tailored CV and cover letter using JD, retrieved evidence and versioned writing skill (Claude session, `generate --from-file`)
 - [x] Validate claims and metrics against source evidence; check sensitivity before external use (claim check flags unsupported numbers, missing evidence, sensitive items and TODOs)

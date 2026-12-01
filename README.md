@@ -53,7 +53,7 @@ search LinkedIn -> scrape JDs (or ingest one by hand) -> label (human, before an
 | match | `match_jd/`, `embed_jd_cv/embed_jd_cv.py` | Splits the JD into requirements and finds evidence for each by SBERT embedding similarity; scores fit, recommends apply/consider/skip |
 | compare | `evaluate_match/evaluate_match.py` | Compares the recommendation with my label |
 | decide | `decide_apply/decide_apply.py` | My final apply/skip, plus fit and preference ratings |
-| generate | `generate_cv_cl/generate_cv_cl.py` | Writes the CV and cover letter from evidence, then checks every claim |
+| generate | `generate_cv_cl/generate_cv_cl.py` | Writes the CV and cover letter from evidence, then checks every claim (writing rules: the `application-writing` skill) |
 | review | `review_cv_cl/review_cv_cl.py` | Ratings, comments, edits and approval for each document |
 
 Rules the code enforces:
@@ -164,7 +164,7 @@ uv run python -m src generate JOB_ID --llm openrouter --model VENDOR/MODEL   # n
 uv run python -m src generate JOB_ID --llm anthropic       # needs ANTHROPIC_API_KEY
 # A new draft moves earlier unreviewed drafts to data/generate_cv_cl/<job>/_replaced/; reviewed ones stay. --keep-previous moves nothing.
 uv run python -m src proofread FILE.md                    # spelling (British), grammar and punctuation, offline
-uv run python -m src check-writing FILE.md                # signs of AI writing (skills/humanize-writing)
+uv run python -m src check-writing FILE.md                # signs of AI writing (skills/application-writing/humanize.md)
 uv run python -m src prepare JOB_ID                       # approved CV + cover letter -> contact details filled, both checks, A4 PDFs in data/submit_application/<job>/ready/
 uv run python -m src submit JOB_ID --method referral --status sent-to-referrer --confirmation "..."   # after you send it; needs an approved CV review
 uv run python -m src export-dataset                       # labels + model features per job, for future training
