@@ -67,3 +67,15 @@ Technical Projects.
    break ties by whether the bullet has a metric, then by recency.
 4. Every required JD item should be covered by at least one bullet or skill.
    If not, add a `todo`.
+5. **Cut, don't just reorder.** When a role has more true bullets than the
+   count allows (section 2), drop the lowest-scoring ones. A bullet that meets
+   no requirement goes first, unless the role would fall below 3 bullets.
+   Dropped bullets are listed in the selection note, not deleted from the KB.
+6. **Tailor the summary.** Rewrite its 2–3 sentences for each job: open with
+   the experience closest to the JD's top needs, in the JD's words where true,
+   and name one or two results that answer them. Same facts every time; only
+   the emphasis changes. The headline keeps its three terms, with the one
+   closest to the role first (e.g. `DATA SCIENCE | APPLIED AI | DATA ANALYTICS`).
+7. **Order the skills lines by the JD.** On each Technical skills line, put the
+   tools and methods the JD names first, then the rest. Never add a skill the
+   KB doesn't support, and don't drop one just because the JD doesn't mention it.

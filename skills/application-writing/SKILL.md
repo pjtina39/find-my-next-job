@@ -88,6 +88,9 @@ Each rule added from Tina's feedback: date, what changed, where it came from.
     deliver, what drives me next), with the hiring-manager read as step 1 and
     a separate internal rationale. The five elements stay as a checklist.
   - Cover letter length: about 200–300 words (the spec), was 250–350.
+  - CV tailoring per JD, made explicit (Tina, in chat): drop the lowest-scoring
+    bullets over the count, tailor the summary and headline order, and order the
+    skills lines by the JD (cv.md section 4, rules 5–7).
 - **personal-writing v0.4, 29 Nov 2026**
   - Cover letter: hiring-manager analysis, then the five elements (Tina's framework, in chat).
   - CV contact line is always `{email} | {phone} | {linkedin}`; real details only in `prepare` (Tina, in chat).
