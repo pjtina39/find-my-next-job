@@ -105,7 +105,9 @@ Every letter also does these:
 ## 5. Writing and format
 
 - Plain, natural British English: concise, direct, confident, professional.
-- About 200–300 words in 3–5 short paragraphs, unless the employer asks otherwise.
+- 250–400 words and no more than four body paragraphs, unless the employer asks
+  otherwise. The greeting and the fixed closing lines (thank you, sign-off, name)
+  don't count as body paragraphs.
 - Show qualities through decisions and actions, not self-description.
 - Keep meaningful technical detail and verified business outcomes.
 - Active voice and accurate ownership verbs: led, co-developed, contributed, evaluated.
