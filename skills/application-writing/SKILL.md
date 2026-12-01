@@ -1,10 +1,10 @@
 ---
 name: application-writing
 description: Tina's application writing in one skill. Tailor a CV or a cover letter to a job description from her career knowledge base, in her fixed format and voice, with every claim grounded and no signs of AI writing. Load before writing, tailoring or editing any CV or cover letter. Read humanize.md for any other writing too (docs, README, commit and PR text, messages).
-version: application-writing-v1.0
+version: application-writing-v1.1
 ---
 
-# Application writing (v1.0)
+# Application writing (v1.1)
 
 One skill for everything Tina sends to employers. This file holds the rules
 for every document. Then read the file for the task:
@@ -82,6 +82,8 @@ the checker can't judge meaning. The checklist:
 
 Each rule added from Tina's feedback: date, what changed, where it came from.
 
+- **v1.1, 1 Dec 2026**: cover letter length is 250–400 words in no more than
+  four body paragraphs (Tina, in chat; was about 200–300 words in 3–5 paragraphs).
 - **v1.0, 1 Dec 2026**: personal-writing (v0.4), humanize-writing (v0.1) and
   Tina's cover-letter tailoring spec merged into one skill (Tina, in chat).
   - Cover letter now follows the spec's framework (who I am, how I think, how I
