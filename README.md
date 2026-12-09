@@ -66,6 +66,7 @@ Rules the code enforces:
 - Records are append-only and carry job id, KB version, code version, and model/prompt version.
 
 Rubrics and record fields: [docs/rubrics.md](docs/rubrics.md).
+How the agent will be evaluated, step by step: [docs/eval-plan.md](docs/eval-plan.md).
 
 ## How matching works
 
