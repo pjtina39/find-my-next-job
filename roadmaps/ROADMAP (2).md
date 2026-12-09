@@ -20,6 +20,7 @@ Build one real end-to-end vertical slice before scaling to multiple job sources.
 - [ ] Publish a privacy-safe project case study on the existing [Vercel portfolio](https://tina-portfolio-jet.vercel.app/).
 - [ ] Add the project and portfolio link to the CV.
 - [ ] Continue using and improving the agent during the job search.
+- [ ] Evaluate the agent: initial plan written 9 Dec in [docs/eval-plan.md](../docs/eval-plan.md). Next: label up to 30 jobs, add a report across all labelled jobs, hold out 10.
 - [ ] Build additional GitHub projects and add each completed project to the portfolio in turn.
 
 ## Completed
